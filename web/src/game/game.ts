@@ -8,6 +8,7 @@ import type { UI } from '../ui/ui';
 import { box, hashAddr } from './assets';
 import { Character, PLAYER_LOOK, SMITH_LOOK, lookFromHash } from './character';
 import { Fx, Juice } from './fx';
+import { pickSwing } from './pickaxe';
 import { sfx } from './sfx';
 import { SwordView, tierColor } from './sword';
 import { INTRO_SECONDS, MetinStone, World, introPose } from './world';
@@ -486,6 +487,7 @@ export class Game {
     try {
       // 5 quick local hits ...
       for (let i = 0; i < 5; i++) {
+        pickSwing(this.player.holder, this.playerSword.group);
         this.player.attack();
         await wait(150);
         stone.hit();
@@ -784,7 +786,10 @@ export class Game {
     o.collider.r = s ? 0 : 0.4; // live players do not shove us around
 
     if (s) {
-      if (o.hits >= 0 && s.hits !== o.hits) o.char.attack();
+      if (o.hits >= 0 && s.hits !== o.hits) {
+        o.char.attack();
+        if (this.world.stones.some((st) => Math.hypot(st.pos.x - pos.x, st.pos.z - pos.z) < 3.2)) pickSwing(o.char.holder, o.sword.group);
+      }
       o.hits = s.hits;
     } else {
       o.hits = -1;
