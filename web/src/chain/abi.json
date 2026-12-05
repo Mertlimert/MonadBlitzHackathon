@@ -1,0 +1,416 @@
+[
+  {
+    "name": "register",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "string",
+        "name": "name"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "mine",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [],
+    "outputs": []
+  },
+  {
+    "name": "startUpgrade",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [],
+    "outputs": []
+  },
+  {
+    "name": "settleUpgrade",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "challenge",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "opponent"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "uint256",
+        "name": "duelId"
+      }
+    ]
+  },
+  {
+    "name": "settleDuel",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "uint256",
+        "name": "duelId"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "offerTrade",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "to"
+      },
+      {
+        "type": "uint32",
+        "name": "cevher"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "cancelTrade",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [],
+    "outputs": []
+  },
+  {
+    "name": "acceptTrade",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "from"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "getPlayer",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "tuple",
+        "components": [
+          {
+            "type": "address",
+            "name": "addr"
+          },
+          {
+            "type": "string",
+            "name": "name"
+          },
+          {
+            "type": "uint8",
+            "name": "level"
+          },
+          {
+            "type": "uint8",
+            "name": "best"
+          },
+          {
+            "type": "uint32",
+            "name": "cevher"
+          },
+          {
+            "type": "uint32",
+            "name": "wins"
+          },
+          {
+            "type": "uint32",
+            "name": "losses"
+          },
+          {
+            "type": "uint32",
+            "name": "burns"
+          },
+          {
+            "type": "uint64",
+            "name": "pendingBlock"
+          },
+          {
+            "type": "uint64",
+            "name": "lastMineBlock"
+          },
+          {
+            "type": "uint256",
+            "name": "duelId"
+          },
+          {
+            "type": "address",
+            "name": "tradeTo"
+          },
+          {
+            "type": "uint32",
+            "name": "tradeCevher"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "playerCount",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [
+      {
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "name": "getPlayers",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "type": "uint256",
+        "name": "offset"
+      },
+      {
+        "type": "uint256",
+        "name": "limit"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "tuple[]",
+        "components": [
+          {
+            "type": "address",
+            "name": "addr"
+          },
+          {
+            "type": "string",
+            "name": "name"
+          },
+          {
+            "type": "uint8",
+            "name": "level"
+          },
+          {
+            "type": "uint8",
+            "name": "best"
+          },
+          {
+            "type": "uint32",
+            "name": "cevher"
+          },
+          {
+            "type": "uint32",
+            "name": "wins"
+          },
+          {
+            "type": "uint32",
+            "name": "losses"
+          },
+          {
+            "type": "uint32",
+            "name": "burns"
+          },
+          {
+            "type": "uint64",
+            "name": "pendingBlock"
+          },
+          {
+            "type": "uint64",
+            "name": "lastMineBlock"
+          },
+          {
+            "type": "uint256",
+            "name": "duelId"
+          },
+          {
+            "type": "address",
+            "name": "tradeTo"
+          },
+          {
+            "type": "uint32",
+            "name": "tradeCevher"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "odds",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "type": "uint8",
+        "name": "level"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "uint16"
+      }
+    ]
+  },
+  {
+    "name": "cost",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "type": "uint8",
+        "name": "level"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "uint32"
+      }
+    ]
+  },
+  {
+    "name": "Registered",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player",
+        "indexed": true
+      },
+      {
+        "type": "string",
+        "name": "name"
+      }
+    ]
+  },
+  {
+    "name": "Mined",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player",
+        "indexed": true
+      },
+      {
+        "type": "uint32",
+        "name": "cevher"
+      }
+    ]
+  },
+  {
+    "name": "UpgradeStarted",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player",
+        "indexed": true
+      },
+      {
+        "type": "uint8",
+        "name": "level"
+      },
+      {
+        "type": "uint64",
+        "name": "targetBlock"
+      }
+    ]
+  },
+  {
+    "name": "UpgradeResult",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "player",
+        "indexed": true
+      },
+      {
+        "type": "uint8",
+        "name": "fromLevel"
+      },
+      {
+        "type": "uint8",
+        "name": "toLevel"
+      },
+      {
+        "type": "bool",
+        "name": "success"
+      },
+      {
+        "type": "uint16",
+        "name": "roll"
+      },
+      {
+        "type": "uint16",
+        "name": "odds"
+      }
+    ]
+  },
+  {
+    "name": "DuelResult",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "uint256",
+        "name": "duelId",
+        "indexed": true
+      },
+      {
+        "type": "address",
+        "name": "winner",
+        "indexed": true
+      },
+      {
+        "type": "address",
+        "name": "loser",
+        "indexed": true
+      },
+      {
+        "type": "uint16",
+        "name": "roll"
+      }
+    ]
+  },
+  {
+    "name": "TradeDone",
+    "type": "event",
+    "inputs": [
+      {
+        "type": "address",
+        "name": "a",
+        "indexed": true
+      },
+      {
+        "type": "address",
+        "name": "b",
+        "indexed": true
+      },
+      {
+        "type": "uint32",
+        "name": "cevher"
+      }
+    ]
+  }
+]
