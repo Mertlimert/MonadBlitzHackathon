@@ -26,8 +26,11 @@ export type GameEvent =
   /** `cevher` is the amount GAINED by this mine (level + 1), not the new total */
   | { type: 'mined'; player: Addr; name: string; cevher: number; block: bigint }
   | { type: 'offer'; from: Addr; fromName: string; to: Addr; toName: string; cevher: number; block: bigint; tx: string }
-  | { type: 'upgrade'; player: Addr; name: string; from: number; to: number; success: boolean; roll: number; odds: number; block: bigint; tx: string }
-  | { type: 'duel'; winner: Addr; winnerName: string; loser: Addr; loserName: string; roll: number; block: bigint; tx: string }
+  /** `targetBlock` = the dice block (its hash decides the roll), when known; `block` = block the result landed in */
+  | { type: 'upgrade'; player: Addr; name: string; from: number; to: number; success: boolean; roll: number; odds: number; block: bigint; tx: string; targetBlock?: bigint }
+  /** a duel was opened on chain; the result follows as a 'duel' event once `targetBlock` has passed (~1-2 blocks) */
+  | { type: 'duelStart'; duelId: bigint; challenger: Addr; challengerName: string; opponent: Addr; opponentName: string; targetBlock: bigint; block: bigint; tx: string }
+  | { type: 'duel'; winner: Addr; winnerName: string; loser: Addr; loserName: string; roll: number; block: bigint; tx: string; duelId?: bigint; targetBlock?: bigint }
   | { type: 'trade'; a: Addr; aName: string; b: Addr; bName: string; cevher: number; block: bigint; tx: string };
 
 export interface UpgradeResult {
@@ -36,8 +39,33 @@ export interface UpgradeResult {
   to: number;
   roll: number;
   odds: number;
+  /** the DICE block (UpgradeStarted.targetBlock): verify with verifyUpgrade({ player, targetBlock: block, roll }) */
   block: bigint;
   tx: string;
+}
+
+export interface DuelOutcome {
+  won: boolean;
+  roll: number;
+  tx: string;
+  duelId: bigint;
+  /** the dice block: verify with verifyDuel({ duelId, targetBlock, roll }) */
+  targetBlock: bigint;
+}
+
+/** "Kanıtı doğrula": the roll recomputed on this device from the dice block's hash. */
+export interface Verification {
+  blockNumber: bigint;
+  blockHash: `0x${string}`;
+  /** roll computed here, in the browser */
+  roll: number;
+  /** roll the chain reported (event); undefined if not given */
+  expected?: number;
+  /** cross-check: the contract's own rollFor() view (upgrades on the real chain only) */
+  contractRoll?: number;
+  /** odds in basis points at the time, when known (roll < odds = success) */
+  odds?: number;
+  matches: boolean;
 }
 
 export type GmKind = 'grant' | 'odds' | 'dupe';
@@ -57,7 +85,11 @@ export interface Chain {
   /** `cevher` = amount gained (level + 1), `block` = block the mine landed in */
   mine(): Promise<{ cevher: number; tx: string; block: bigint }>;
   upgrade(): Promise<UpgradeResult>; // startUpgrade, wait one block, settle
-  challenge(opponent: Addr): Promise<{ won: boolean; roll: number; tx: string }>;
+  challenge(opponent: Addr): Promise<DuelOutcome>;
+  /** recompute a +basma roll from the dice block's hash (fetched via the RPC) */
+  verifyUpgrade(q: { player: Addr; targetBlock: bigint; roll?: number; odds?: number }): Promise<Verification>;
+  /** recompute a duel roll from the dice block's hash */
+  verifyDuel(q: { duelId: bigint; targetBlock: bigint; roll?: number }): Promise<Verification>;
   offerTrade(to: Addr, cevher: number): Promise<void>;
   acceptTrade(from: Addr): Promise<void>;
   cancelTrade(): Promise<void>;

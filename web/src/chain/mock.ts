@@ -1,4 +1,6 @@
-import type { Addr, Chain, GameEvent, GmKind, PlayerView, UpgradeResult } from './types';
+import type { Addr, Chain, DuelOutcome, GameEvent, GmKind, PlayerView, UpgradeResult, Verification } from './types';
+import { duelRoll, upgradeRoll } from './verify';
+import { keccak256, toHex } from 'viem';
 import { EXPLORER, RULES, ZERO_ADDR } from './types';
 
 const LS_KEY = 'demirci_mock_me_v1';
@@ -43,6 +45,20 @@ const BOTS: Array<[string, number, number, number]> = [
 export class MockChain implements Chain {
   readonly isMock = true;
   private players = new Map<string, P>();
+  /** simulated dice blocks: number -> hash (so "kanıtı doğrula" works in the demo too) */
+  private hashes = new Map<bigint, `0x${string}`>();
+  private duelCount = 0n;
+
+  /** a block hash for the demo: random for new dice blocks, deterministic for any other block */
+  private hashOf(n: bigint, fresh = false): `0x${string}` {
+    let h = this.hashes.get(n);
+    if (!h) {
+      h = fresh ? (randHex(32) as `0x${string}`) : keccak256(toHex(`demo-blok-${n}`));
+      this.hashes.set(n, h);
+      if (this.hashes.size > 500) this.hashes.delete(this.hashes.keys().next().value as bigint);
+    }
+    return h;
+  }
   private meAddr: Addr = '0x0000000000000000000000000000000000000000';
   private listeners = new Set<(e: GameEvent) => void>();
   private offers = new Map<string, { to: Addr; cevher: number }>();
@@ -208,7 +224,8 @@ export class MockChain implements Chain {
     const from = p.level;
     const odds = RULES.odds[from];
     p.cevher -= RULES.costs[from];
-    const roll = rnd(10000);
+    const target = this.block();
+    const roll = upgradeRoll(this.hashOf(target, true), p.addr);
     const success = roll < odds;
     let to = from;
     if (success) {
@@ -219,8 +236,8 @@ export class MockChain implements Chain {
     }
     p.level = to;
     p.best = Math.max(p.best, to);
-    const res: UpgradeResult = { success, from, to, roll, odds, block: this.block(), tx: randHex(32) };
-    this.emit({ type: 'upgrade', player: p.addr, name: p.name, ...res });
+    const res: UpgradeResult = { success, from, to, roll, odds, block: target, tx: randHex(32) };
+    this.emit({ type: 'upgrade', player: p.addr, name: p.name, ...res, block: this.block(), targetBlock: target });
     return res;
   }
 
@@ -237,28 +254,46 @@ export class MockChain implements Chain {
     return res;
   }
 
-  private duel(a: P, b: P): { aWon: boolean; roll: number; tx: string } {
+  private duel(a: P, b: P, duelId: bigint, target: bigint): { aWon: boolean; roll: number; tx: string } {
     const wa = (a.level + 1) ** 2;
     const wb = (b.level + 1) ** 2;
-    const roll = rnd(10000);
+    const roll = duelRoll(this.hashOf(target, true), duelId);
     const aWon = roll < Math.floor((wa * 10000) / (wa + wb));
     const [w, l] = aWon ? [a, b] : [b, a];
     w.wins += 1;
     l.losses += 1;
     const tx = randHex(32);
-    this.emit({ type: 'duel', winner: w.addr, winnerName: w.name, loser: l.addr, loserName: l.name, roll, block: this.block(), tx });
+    this.emit({ type: 'duel', winner: w.addr, winnerName: w.name, loser: l.addr, loserName: l.name, roll, block: this.block(), tx, duelId, targetBlock: target });
     return { aWon, roll, tx };
   }
 
-  async challenge(opponent: Addr): Promise<{ won: boolean; roll: number; tx: string }> {
+  async challenge(opponent: Addr): Promise<DuelOutcome> {
     const p = this.mine_();
     const o = this.players.get(opponent.toLowerCase());
     if (!o) throw new Error('Rakip bulunamadı');
     if (o.addr === p.addr) throw new Error('Kendinle düello yapamazsın');
-    await sleep(LATENCY + RULES.blockMs + 150);
-    const r = this.duel(p, o);
+    await sleep(LATENCY);
+    const duelId = ++this.duelCount;
+    const target = this.block() + 1n;
+    this.emit({ type: 'duelStart', duelId, challenger: p.addr, challengerName: p.name, opponent: o.addr, opponentName: o.name, targetBlock: target, block: this.block(), tx: randHex(32) });
+    await sleep(RULES.blockMs * 2 + 150);
+    const r = this.duel(p, o, duelId, target);
     this.save();
-    return { won: r.aWon, roll: r.roll, tx: r.tx };
+    return { won: r.aWon, roll: r.roll, tx: r.tx, duelId, targetBlock: target };
+  }
+
+  async verifyUpgrade(q: { player: Addr; targetBlock: bigint; roll?: number; odds?: number }): Promise<Verification> {
+    await sleep(LATENCY);
+    const blockHash = this.hashOf(q.targetBlock);
+    const roll = upgradeRoll(blockHash, q.player);
+    return { blockNumber: q.targetBlock, blockHash, roll, expected: q.roll, contractRoll: roll, odds: q.odds, matches: q.roll === undefined || q.roll === roll };
+  }
+
+  async verifyDuel(q: { duelId: bigint; targetBlock: bigint; roll?: number }): Promise<Verification> {
+    await sleep(LATENCY);
+    const blockHash = this.hashOf(q.targetBlock);
+    const roll = duelRoll(blockHash, q.duelId);
+    return { blockNumber: q.targetBlock, blockHash, roll, expected: q.roll, matches: q.roll === undefined || q.roll === roll };
   }
 
   private swap(from: P, to: P, cevher: number) {
@@ -356,7 +391,7 @@ export class MockChain implements Chain {
     } else if (r < 0.8) {
       let o = bots[rnd(bots.length)];
       if (o === b) o = bots[(bots.indexOf(b) + 1) % bots.length];
-      this.duel(b, o);
+      this.duel(b, o, ++this.duelCount, this.block());
     }
   }
 }

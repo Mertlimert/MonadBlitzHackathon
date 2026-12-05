@@ -55,6 +55,15 @@ export const GAME_ABI = [
     ],
   },
   { type: 'event', name: 'Registered', inputs: [{ name: 'player', type: 'address', indexed: true }, { name: 'name', type: 'string', indexed: false }] },
+  {
+    type: 'event',
+    name: 'UpgradeStarted',
+    inputs: [
+      { name: 'player', type: 'address', indexed: true },
+      { name: 'level', type: 'uint8', indexed: false },
+      { name: 'targetBlock', type: 'uint64', indexed: false },
+    ],
+  },
   { type: 'event', name: 'Mined', inputs: [{ name: 'player', type: 'address', indexed: true }, { name: 'cevher', type: 'uint32', indexed: false }] },
   {
     type: 'event',

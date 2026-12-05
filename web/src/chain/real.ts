@@ -18,7 +18,8 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import abiJson from './abi.json';
-import type { Addr, Chain, GameEvent, GmKind, PlayerView, UpgradeResult } from './types';
+import type { Addr, Chain, DuelOutcome, GameEvent, GmKind, PlayerView, UpgradeResult, Verification } from './types';
+import { duelRoll, upgradeRoll } from './verify';
 import { EXPLORER, RULES, ZERO_ADDR } from './types';
 
 /**
@@ -133,6 +134,8 @@ function contractErrorName(e: unknown): string | undefined {
 
 function errText(e: unknown): string {
   const data = revertData(e);
+  // RPC busy / timed out (no revert involved): plain Turkish instead of viem's English text
+  if (!data && isBusy(e)) return BUSY_TEXT;
   if (data) {
     try {
       const d = decodeErrorResult({ abi, data });
@@ -265,6 +268,10 @@ export class RealChain implements Chain {
   private syncOk: boolean | undefined;
   /** shown to the player when the RPC is busy and a send is being retried */
   onBusy: ((text: string) => void) | undefined;
+
+  /** dice blocks seen in UpgradeStarted / DuelStarted events (for "kanıtı doğrula") */
+  private upgradeTargets = new Map<string, bigint>();
+  private duelTargets = new Map<string, bigint>();
 
   private oddsCache: number[] | null = null;
   private costsCache: number[] | null = null;
@@ -779,6 +786,7 @@ export class RealChain implements Chain {
     this.acting++;
     try {
       const start = await this.tx('startUpgrade', []);
+      this.ingestReceipt(start);
       const started = this.events(start, 'UpgradeStarted')[0];
       const target = BigInt((started?.args.targetBlock as bigint | undefined) ?? start.blockNumber + 1n);
       // settleUpgrade needs block.number > target; wait until the head is past it so the
@@ -787,7 +795,7 @@ export class RealChain implements Chain {
 
       let receipt: TransactionReceipt | undefined;
       let ev: { args: Record<string, unknown> } | undefined;
-      for (let attempt = 0; attempt < 4 && !ev; attempt++) {
+      for (let attempt = 0; attempt < 6 && !ev; attempt++) {
         try {
           receipt = await this.tx('settleUpgrade', [this.me()]);
           ev = this.events(receipt, 'UpgradeResult')[0];
@@ -800,8 +808,9 @@ export class RealChain implements Chain {
               break;
             }
           }
-          if (attempt === 3) throw e;
-          await sleep(Math.max(300, this.blockMs));
+          if (attempt === 5) throw e;
+          // rides out a short busy spell of the RPC instead of failing in ~1 s
+          await sleep(Math.max(1500, this.blockMs) + Math.random() * 500);
         }
       }
       if (!ev) throw new Error('UpgradeResult olayı bulunamadı');
@@ -823,7 +832,7 @@ export class RealChain implements Chain {
     }
   }
 
-  async challenge(opponent: Addr): Promise<{ won: boolean; roll: number; tx: string }> {
+  async challenge(opponent: Addr): Promise<DuelOutcome> {
     this.acting++;
     try {
       const start = await this.tx('challenge', [opponent]);
@@ -831,11 +840,13 @@ export class RealChain implements Chain {
       if (!started) throw new Error('DuelStarted olayı bulunamadı');
       const duelId = BigInt(started.args.duelId as bigint);
       const target = BigInt(started.args.targetBlock as bigint);
+      // tell the game right away (fight animation, /ws broadcast); the poll later de-duplicates it
+      this.ingestReceipt(start);
       await this.waitForBlock(target + 1n);
 
       let ev: { args: Record<string, unknown> } | undefined;
       let tx = '';
-      for (let attempt = 0; attempt < 4 && !ev; attempt++) {
+      for (let attempt = 0; attempt < 6 && !ev; attempt++) {
         try {
           const receipt = await this.tx('settleDuel', [duelId]);
           ev = this.events(receipt, 'DuelResult')[0];
@@ -849,12 +860,13 @@ export class RealChain implements Chain {
               break;
             }
           }
-          if (attempt === 3) throw e;
-          await sleep(Math.max(300, this.blockMs));
+          if (attempt === 5) throw e;
+          // rides out a short busy spell of the RPC instead of failing in ~1 s
+          await sleep(Math.max(1500, this.blockMs) + Math.random() * 500);
         }
       }
       if (!ev) throw new Error('DuelResult olayı bulunamadı');
-      return { won: lc(ev.args.winner) === lc(this.me()), roll: Number(ev.args.roll), tx };
+      return { won: lc(ev.args.winner) === lc(this.me()), roll: Number(ev.args.roll), tx, duelId, targetBlock: target };
     } finally {
       this.acting--;
     }
@@ -915,6 +927,43 @@ export class RealChain implements Chain {
       // RPC refused to even broadcast it
       return { reverted: true, reason: `${c.reason} (${errText(e)})` };
     }
+  }
+
+  // ---- "kanıtı doğrula" ---------------------------------------------------------
+
+  private async diceBlock(n: bigint): Promise<`0x${string}`> {
+    const b = await this.client.getBlock({ blockNumber: n });
+    if (!b.hash) throw new Error(`Blok ${n} bulunamadı`);
+    return b.hash;
+  }
+
+  async verifyUpgrade(q: { player: Addr; targetBlock: bigint; roll?: number; odds?: number }): Promise<Verification> {
+    const blockHash = await this.diceBlock(q.targetBlock);
+    const roll = upgradeRoll(blockHash, q.player);
+    const contractRoll = await this.read<number | bigint>('rollFor', [blockHash, q.player]).then(Number).catch(() => undefined);
+    const matches = (q.roll === undefined || q.roll === roll) && (contractRoll === undefined || contractRoll === roll);
+    return { blockNumber: q.targetBlock, blockHash, roll, expected: q.roll, contractRoll, odds: q.odds, matches };
+  }
+
+  async verifyDuel(q: { duelId: bigint; targetBlock: bigint; roll?: number }): Promise<Verification> {
+    const blockHash = await this.diceBlock(q.targetBlock);
+    const roll = duelRoll(blockHash, q.duelId);
+    return { blockNumber: q.targetBlock, blockHash, roll, expected: q.roll, matches: q.roll === undefined || q.roll === roll };
+  }
+
+  /** Our own receipt's events go through the same de-duplicated path as the poll (so they fire once, now). */
+  private ingestReceipt(receipt: TransactionReceipt): void {
+    const parsed = parseEventLogs({ abi, logs: receipt.logs, strict: false }) as unknown as Array<{
+      eventName: string;
+      args: Record<string, unknown>;
+      blockNumber: bigint;
+      transactionHash: string;
+      logIndex: number;
+    }>;
+    this.ingest(
+      parsed.map((l) => ({ name: l.eventName, args: l.args, block: l.blockNumber, tx: l.transactionHash, logIndex: Number(l.logIndex) })),
+      receipt.blockNumber,
+    );
   }
 
   // ---- events -------------------------------------------------------------
@@ -1030,6 +1079,8 @@ export class RealChain implements Chain {
       if (this.seen.has(key)) continue;
       this.seen.set(key, ev.block);
       if (ev.name === 'Registered') this.names.set(lc(ev.args.player), String(ev.args.name ?? ''));
+      if (ev.name === 'UpgradeStarted') this.upgradeTargets.set(lc(ev.args.player), BigInt(ev.args.targetBlock as bigint));
+      if (ev.name === 'DuelStarted') this.duelTargets.set(String(ev.args.duelId), BigInt(ev.args.targetBlock as bigint));
       if (this.primed) this.handle(ev);
     }
     if (this.seen.size > 2000) {
@@ -1065,6 +1116,20 @@ export class RealChain implements Chain {
           odds: Number(a.odds),
           block,
           tx,
+          targetBlock: this.upgradeTargets.get(lc(a.player)),
+        });
+        break;
+      case 'DuelStarted':
+        this.emit({
+          type: 'duelStart',
+          duelId: BigInt(a.duelId as bigint),
+          challenger: a.challenger as Addr,
+          challengerName: this.nameOf(a.challenger),
+          opponent: a.opponent as Addr,
+          opponentName: this.nameOf(a.opponent),
+          targetBlock: BigInt(a.targetBlock as bigint),
+          block,
+          tx,
         });
         break;
       case 'DuelResult':
@@ -1077,6 +1142,8 @@ export class RealChain implements Chain {
           roll: Number(a.roll),
           block,
           tx,
+          duelId: BigInt(a.duelId as bigint),
+          targetBlock: this.duelTargets.get(String(a.duelId)),
         });
         break;
       case 'TradeOffered':
@@ -1105,9 +1172,14 @@ export class RealChain implements Chain {
         await this.tx('settleUpgrade', [me.addr]).catch((e) => console.info('bekleyen +basma kapatılamadı:', errText(e)));
       }
       if (me.duelId > 0n) {
-        const d = (await this.read<readonly [Addr, Addr, bigint]>('duels', [me.duelId])) as readonly [Addr, Addr, bigint];
-        const target = BigInt(d[2]);
-        if (target > 0n && head > target + 3n) {
+        // the challenged side settles too (the contract lets anyone): whoever is first wins the race,
+        // the other one's eth_call pre-check sees BekleyenYok and sends nothing
+        let target = this.duelTargets.get(String(me.duelId));
+        if (target === undefined) {
+          const d = (await this.read<readonly [Addr, Addr, bigint]>('duels', [me.duelId])) as readonly [Addr, Addr, bigint];
+          target = BigInt(d[2]);
+        }
+        if (target > 0n && head > target) {
           await this.tx('settleDuel', [me.duelId]).catch((e) => console.info('bekleyen düello kapatılamadı:', errText(e)));
         }
       }

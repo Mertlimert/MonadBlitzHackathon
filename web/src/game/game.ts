@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { create as createJoystick } from 'nipplejs';
-import type { Chain, GameEvent, PlayerView, UpgradeResult } from '../chain/types';
+import type { Addr, Chain, GameEvent, PlayerView, UpgradeResult } from '../chain/types';
 import { RULES } from '../chain/types';
 import { isMock } from '../chain';
 import { LiveNet } from '../net/live';
@@ -208,11 +208,41 @@ export class Game {
     };
     if (!isMock) {
       this.live = new LiveNet(this.chain.me());
+      this.live.onDuel = (d) => this.duelStarted(d.duelId, d.challenger as Addr, d.opponent as Addr, d.targetBlock);
       this.live.start();
     }
+    // duel start: from our own challenge receipt / the poll (chain) or from /ws, whichever comes first
+    this.chain.onEvent((e) => {
+      if (e.type !== 'duelStart') return;
+      if (e.challenger.toLowerCase() === this.chain.me().toLowerCase()) this.live?.sendDuel(e.duelId, e.opponent, e.targetBlock);
+      this.duelStarted(e.duelId, e.challenger, e.opponent, e.targetBlock, e.challengerName);
+    });
 
     this.computeCamera(1);
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /**
+   * Hook for the fight animation (set by the visual side). Called ONCE per duel, as soon as the
+   * duel is opened on chain (or announced over /ws). The result arrives later as the chain's
+   * 'duel' GameEvent (DuelResult) with the same duelId: that event is the only source of truth.
+   */
+  onDuelFx: ((d: { duelId: bigint; challenger: Addr; opponent: Addr; targetBlock: bigint; involvesMe: boolean }) => void) | undefined;
+  private duelsShown = new Set<string>();
+
+  private duelStarted(duelId: bigint, challenger: Addr, opponent: Addr, targetBlock: bigint, challengerName?: string): void {
+    const k = String(duelId);
+    if (this.duelsShown.has(k)) return;
+    this.duelsShown.add(k);
+    if (this.duelsShown.size > 300) this.duelsShown.delete(this.duelsShown.values().next().value as string);
+    const me = this.chain.me().toLowerCase();
+    const involvesMe = challenger.toLowerCase() === me || opponent.toLowerCase() === me;
+    // the challenged player must notice: before this they saw nothing until the result
+    if (opponent.toLowerCase() === me) {
+      const who = challengerName || this.others.get(challenger.toLowerCase())?.view.name || 'Biri';
+      this.ui.toast(`${who} sana meydan okudu! Zar zincirde atılıyor…`, 'bad');
+    }
+    this.onDuelFx?.({ duelId, challenger, opponent, targetBlock, involvesMe });
   }
 
   // ---- input ----------------------------------------------------------------
@@ -487,6 +517,8 @@ export class Game {
     this.ui.pushEvent(e);
     const mine = this.chain.me().toLowerCase();
     const involved =
+      // own upgrade settled by someone else (server keeper, settleLeftovers after a reload): refresh the HUD too
+      (e.type === 'upgrade' && e.player.toLowerCase() === mine) ||
       (e.type === 'duel' && (e.winner.toLowerCase() === mine || e.loser.toLowerCase() === mine)) || (e.type === 'trade' && (e.a.toLowerCase() === mine || e.b.toLowerCase() === mine));
     if (involved) {
       void this.refreshMe();

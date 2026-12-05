@@ -149,9 +149,9 @@ export async function call(method, params = []) {
   stats.byMethod[method] = (stats.byMethod[method] || 0) + 1;
   const ttl = TTL[method];
   const key = SHAREABLE.has(method) ? `${method}:${JSON.stringify(params)}` : null;
-  if (ttl && key) {
+  if (key && (ttl || method === 'eth_getTransactionReceipt')) {
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < ttl) {
+    if (hit && Date.now() - hit.at < (hit.ttl ?? ttl)) {
       stats.cached++;
       return { result: hit.result };
     }
@@ -162,6 +162,11 @@ export async function call(method, params = []) {
   }
   const p = upstreamCall(method, params).then((out) => {
     if (ttl && key && 'result' in out && out.result !== null) cache.set(key, { at: Date.now(), result: out.result });
+    // henüz bloğa girmemiş işlemin makbuzu: 300 ms boyunca aynı yanıtı ver (her telefon her an sormasın)
+    else if (key && method === 'eth_getTransactionReceipt' && 'result' in out && out.result === null) {
+      if (cache.size > 5000) for (const [k, v] of cache) if (v.ttl) cache.delete(k);
+      cache.set(key, { at: Date.now(), result: null, ttl: 300 });
+    }
     return out;
   });
   if (key) {

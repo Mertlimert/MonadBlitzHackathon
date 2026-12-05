@@ -349,6 +349,7 @@ function onMessage(ws, data, isBinary) {
     return;
   }
   if (!m || typeof m !== 'object' || typeof m.a !== 'string' || !ADDR.test(m.a)) return;
+  if (m.t === 'd') return onDuel(ws, m, now);
   const x = num(m.x, WORLD_LIMIT);
   const z = num(m.z, WORLD_LIMIT);
   const r = num(m.r, 10);
@@ -363,6 +364,23 @@ function onMessage(ws, data, isBinary) {
   }
   live.set(key, next);
   gone.delete(key);
+}
+
+// Düello başladı: {"t":"d","id":"12","a":meydan okuyan,"b":rakip,"tb":"zar bloğu"}
+// Yalnızca animasyonu eşzamanlamak için hemen herkese yayılır; sonucun kaynağı zincirdeki DuelResult olayı.
+// Doğrulama yok (kozmetik), ama her düello kimliği bir kez yayılır ve bağlantı başına 2 sn'de bir.
+const DIGITS = /^[0-9]{1,20}$/;
+const duelsSeen = new Map(); // id -> ms
+function onDuel(ws, m, now) {
+  const id = String(m.id ?? '');
+  const tb = String(m.tb ?? '');
+  if (!DIGITS.test(id) || !DIGITS.test(tb) || typeof m.b !== 'string' || !ADDR.test(m.b)) return;
+  if (now - (ws.duelAt || 0) < 2000 || duelsSeen.has(id)) return;
+  ws.duelAt = now;
+  duelsSeen.set(id, now);
+  if (duelsSeen.size > 500) for (const [k, t] of duelsSeen) if (now - t > 120_000) duelsSeen.delete(k);
+  const msg = JSON.stringify({ t: 'd', id, a: m.a, b: m.b, tb });
+  for (const c of wss.clients) if (c.readyState === 1 && c.bufferedAmount < 256 * 1024) c.send(msg);
 }
 
 server.on('upgrade', (req, socket, head) => {

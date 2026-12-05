@@ -6,6 +6,9 @@
  * In (~10/s): {"t":"s","f":1|0,"p":[[a,x,z,r,m,h],...],"g":[gone addresses]}
  *   f=1 replaces the whole list, f=0 only carries the players that changed.
  *
+ * Duel start (either way): {"t":"d","id":duelId,"a":challenger,"b":opponent,"tb":dice block}
+ *   only to start the fight animation on every screen at once; the result always comes from the chain.
+ *
  * Purely cosmetic: if WebSocket is missing or the server is down the game runs as before.
  */
 
@@ -26,7 +29,16 @@ const STALE_MS = 12_000;
 
 type Row = [string, number, number, number, number, number];
 
+export interface LiveDuel {
+  duelId: bigint;
+  challenger: string;
+  opponent: string;
+  targetBlock: bigint;
+}
+
 export class LiveNet {
+  /** called when somebody (us included) announces a duel start */
+  onDuel: ((d: LiveDuel) => void) | undefined;
   /** lowercase address -> latest state (excludes ourselves) */
   readonly states = new Map<string, LiveState>();
   connected = false;
@@ -62,6 +74,15 @@ export class LiveNet {
   /** Our own state; sent on the next tick if it changed. */
   update(x: number, z: number, r: number, moving: boolean, hits: number): void {
     this.out = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r: Math.round(r * 100) / 100, m: moving ? 1 : 0, h: hits & 255 };
+  }
+
+  /** Announce a duel we just opened on chain (challenger side). */
+  sendDuel(duelId: bigint, opponent: string, targetBlock: bigint): void {
+    try {
+      if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ t: 'd', a: this.me, id: String(duelId), b: opponent, tb: String(targetBlock) }));
+    } catch {
+      /* closing */
+    }
   }
 
   /** Players heard from recently. */
@@ -120,10 +141,19 @@ export class LiveNet {
 
   private onMessage(data: unknown): void {
     if (typeof data !== 'string') return;
-    let msg: { t?: string; f?: number; p?: Row[]; g?: string[] };
+    let msg: { t?: string; f?: number; p?: Row[]; g?: string[]; id?: string; a?: string; b?: string; tb?: string };
     try {
       msg = JSON.parse(data);
     } catch {
+      return;
+    }
+    if (msg?.t === 'd') {
+      try {
+        if (typeof msg.a === 'string' && typeof msg.b === 'string')
+          this.onDuel?.({ duelId: BigInt(String(msg.id)), challenger: msg.a, opponent: msg.b, targetBlock: BigInt(String(msg.tb)) });
+      } catch {
+        /* malformed */
+      }
       return;
     }
     if (msg?.t !== 's' || !Array.isArray(msg.p)) return;
