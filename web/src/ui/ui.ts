@@ -4,6 +4,7 @@ import { tierColor } from '../game/sword';
 import { fsSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { icon, type IconName } from './icons';
 import { applySkin } from './skin';
+import { sfx } from '../game/sfx';
 
 // ---------------------------------------------------------------------------
 // small helpers
@@ -121,7 +122,17 @@ class RollBar {
     this.el.classList.toggle('full', need >= 10000);
   }
 
+  /** ratchet clicks while the needle sweeps; slowing clicks while it settles */
+  private ticker = 0;
+  private settle: number[] = [];
+  private stopTicks(): void {
+    window.clearInterval(this.ticker);
+    this.settle.forEach((t) => window.clearTimeout(t));
+    this.settle = [];
+  }
+
   reset(): void {
+    this.stopTicks();
     this.el.classList.remove('rolling', 'landed', 'won', 'lost');
     this.rail.style.transition = '';
     this.rail.style.transform = '';
@@ -131,6 +142,10 @@ class RollBar {
   spin(): void {
     this.reset();
     this.el.classList.add('rolling');
+    this.ticker = window.setInterval(() => {
+      if (this.el.isConnected) sfx.play('tick', 0.7);
+      else this.stopTicks();
+    }, 90);
   }
 
   /** stop the sweep where it is and slide to `roll`; resolves on impact */
@@ -138,6 +153,9 @@ class RollBar {
     const w = this.rail.getBoundingClientRect().width || 1;
     const m = new DOMMatrixReadOnly(getComputedStyle(this.rail).transform === 'none' ? undefined : getComputedStyle(this.rail).transform);
     this.el.classList.remove('rolling');
+    this.stopTicks();
+    // decelerating ratchet, matching the ease-out slide (success/fail sounds come from the game)
+    for (const f of [0, 0.12, 0.27, 0.45, 0.68]) this.settle.push(window.setTimeout(() => sfx.play('tick', 0.7 - f * 0.5), f * ms));
     this.rail.style.transition = 'none';
     this.rail.style.transform = `translateX(${(m.m41 / w) * 100}%)`;
     void this.rail.offsetWidth;
@@ -251,7 +269,25 @@ export class UI {
 
     const rank = btn('menu-btn', 'Sıralama', 'rank');
     rank.onclick = () => void this.openLeaderboard();
-    const menu = h('div', { class: 'hud-menu hidden', id: 'hud-menu' }, rank, this.fsButton('menu-btn', false));
+    const mute = h('button', { class: 'menu-btn', 'aria-label': 'Ses' });
+    const paintMute = (m: boolean) => {
+      kids(mute, icon(m ? 'soundOff' : 'soundOn'), h('span', null, m ? 'Sessiz' : 'Ses'));
+      mute.classList.toggle('off', m);
+      mute.setAttribute('aria-pressed', String(m));
+    };
+    mute.onclick = (e) => {
+      e.stopPropagation();
+      sfx.toggle();
+    };
+    sfx.onMuteChange(paintMute);
+    paintMute(sfx.muted);
+    const menu = h('div', { class: 'hud-menu hidden', id: 'hud-menu' }, rank, mute, this.fsButton('menu-btn', false));
+
+    // one click sound for every button in windows, forms and the menu
+    this.root.addEventListener('click', (e) => {
+      const b = (e.target as Element | null)?.closest?.('button');
+      if (b && !b.disabled && b.closest('.panel, .gm, .name-form, .hud-menu')) sfx.play('click', 0.8);
+    });
 
     this.btnAttack = h('button', { class: 'btn-attack hidden', id: 'btn-attack', 'aria-label': 'Kes' }, h('span', { class: 'atk-face' }, icon('sword', 'atk-ico'), h('b', null, 'Kes')));
     this.btnTalk = h('button', { class: 'btn-talk hidden', id: 'btn-talk' }, icon('anvil'), h('span', null, 'Konuş'));
@@ -802,6 +838,7 @@ export class UI {
         } catch (e) {
           kids(out, h('div', { class: 'stamp' }, 'REDDEDİLDİ'), h('div', { class: 'gm-reason' }, errText(e)));
         }
+        sfx.play('stamp');
         all.forEach((x) => (x.disabled = false));
       };
       return b;

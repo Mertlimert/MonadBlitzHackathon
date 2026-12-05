@@ -481,6 +481,29 @@ button:disabled {
 .menu-btn.on {
   color: var(--ember-hi);
 }
+.menu-btn.off {
+  color: #8d877c;
+}
+/* narrow portrait: three sockets must clear the character plate, so icon-only 46px */
+@media (orientation: portrait) and (max-width: 420px) {
+  .hud-menu {
+    gap: 3px;
+  }
+  .menu-btn {
+    width: 46px;
+    height: 46px;
+    border-width: 6px;
+  }
+  .menu-btn span {
+    display: none;
+  }
+  .menu-btn .ico {
+    font-size: 21px;
+  }
+  .hud-name {
+    max-width: 96px;
+  }
+}
 
 
 /* =====================================================================
