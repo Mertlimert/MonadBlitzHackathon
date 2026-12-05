@@ -4,6 +4,7 @@ import { tierColor } from '../game/sword';
 import { fsSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { icon, type IconName } from './icons';
 import { applySkin } from './skin';
+import { Guide, type GuideInput } from './guide';
 import { sfx } from '../game/sfx';
 
 // ---------------------------------------------------------------------------
@@ -201,6 +202,7 @@ export class UI {
   private fsButtons: HTMLButtonElement[] = [];
   /** set while the forge is open: animates the roll bar onto the chain's roll */
   private forgeReveal: ((r: UpgradeResult) => Promise<void>) | null = null;
+  private guide!: Guide;
 
   constructor(
     private chain: Chain,
@@ -304,6 +306,7 @@ export class UI {
     this.toasts = h('div', { class: 'toasts' });
     this.flashEl = h('div', { class: 'flash' });
     this.root.append(hud, this.ticker, menu, this.btnAttack, this.btnTalk, this.floaters, this.toasts, this.flashEl);
+    this.guide = new Guide(this.root);
   }
 
   showGameHud(): void {
@@ -332,8 +335,21 @@ export class UI {
   /** cooldown: 0 = ready, 1 = just used */
   setAttack(nearStone: boolean, cooldown: number, busy: boolean): void {
     this.btnAttack.classList.toggle('glow', nearStone && cooldown <= 0 && !busy);
+    this.btnAttack.classList.toggle('dim', !nearStone && !busy);
     this.btnAttack.classList.toggle('busy', busy);
     this.btnAttack.style.setProperty('--cd', String(Math.max(0, Math.min(1, cooldown))));
+  }
+
+  // ---- quest guide ----------------------------------------------------------
+
+  /** per frame: quest line + compass arrow + on-screen target marker */
+  setGuide(g: GuideInput): void {
+    this.guide.update(g);
+  }
+
+  /** Kes pressed with no metin stone in reach */
+  noStoneHere(): void {
+    this.guide.noStoneWarning((t, k) => this.toast(t, k));
   }
 
   // ---- ticker ---------------------------------------------------------------

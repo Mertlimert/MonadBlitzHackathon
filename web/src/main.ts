@@ -45,7 +45,7 @@ async function boot(): Promise<void> {
     const game = new Game(canvas, chain, ui, me, odds, costs);
     if (import.meta.env.DEV) (window as unknown as { __demirci: Game }).__demirci = game;
     ui.showGameHud();
-    ui.toast(`Hoş geldin ${me.name}! Metin taşı kes, cevher topla, demirciye git.`);
+    ui.toast(`Hoş geldin ${me.name}! Önce oku izleyip metin taşından cevher kes, sonra demirciye git.`);
   } catch (e) {
     console.error(e);
     ui.showLoading(`Bir şeyler ters gitti: ${(e as Error).message ?? e}`);

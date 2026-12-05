@@ -217,10 +217,13 @@ const PAINTED: Array<[string, string]> = [
 function upgradeWithPaintings(st: CSSStyleDeclaration): void {
   const base = `${import.meta.env.BASE_URL}ui/`;
   for (const [k, file] of PAINTED) {
+    // absolute: with base './' a relative url() inside a custom property resolves against the
+    // stylesheet that uses it (/assets/…) in the build, not against the page
+    const abs = new URL(base + file, document.baseURI).href;
     const img = new Image();
     img.onload = () => {
-      if (img.naturalWidth > 0) st.setProperty(k, `url("${base}${file}")`);
+      if (img.naturalWidth > 0) st.setProperty(k, `url("${abs}")`);
     };
-    img.src = base + file;
+    img.src = abs;
   }
 }

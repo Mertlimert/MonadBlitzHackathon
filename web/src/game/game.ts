@@ -376,6 +376,7 @@ export class Game {
     if (!stone || !stone.ready || this.chain.mineWaitMs(this.lastMineBlock) > 0) {
       if (!this.player.attacking) this.player.attack();
       if (stone && stone.ready) this.ui.toast('Taş daha hazır değil, bir nefes bekle.');
+      else if (!stone) this.ui.noStoneHere();
       return;
     }
     this.busy = true;
@@ -782,6 +783,8 @@ export class Game {
     const cd = this.chain.mineWaitMs(this.lastMineBlock) / Math.max(1, this.chain.mineCooldownMs());
     this.ui.setAttack(!!stone && stone.ready, cd, this.busy);
     this.ui.setTalkVisible(!this.forgeOpen && !this.busy && !this.ui.modalOpen && this.nearSmith());
+    const cost = this.costs[this.me.level];
+    this.ui.setGuide({ camera: this.camera, W: this.W, H: this.H, player: this.player.root.position, stones: this.world.stones, smith: this.world.smithPos, cevher: this.me.cevher, cost: cost === undefined ? null : cost, nearStone: !!stone, nearSmith: this.nearSmith(), hidden: this.intro > 0 || this.forgeOpen || this.ui.modalOpen });
 
     // periodic chain refresh of the other players
     this.refreshTimer -= dt;

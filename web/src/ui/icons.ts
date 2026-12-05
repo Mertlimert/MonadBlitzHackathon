@@ -30,6 +30,8 @@ const P: Record<string, string> = {
   // horn-mouthed speaker with sound waves / struck through
   soundOn: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path d="M15 8.2a5 5 0 0 1 0 7.6l-1.4-1.4a3 3 0 0 0 0-4.8zM17.8 5.4a9 9 0 0 1 0 13.2l-1.4-1.4a7 7 0 0 0 0-10.4z"/>',
   soundOff: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path d="m14.6 9.4 1.4-1.4 2.3 2.3 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3z"/>',
+  // compass arrow, pointing up
+  arrow: '<path d="M12 1.5 20 13h-5v9.5H9V13H4z"/>',
   talk:'<path d="M3 4h18v12h-9l-5 4.5V16H3z"/>',
 };
 
