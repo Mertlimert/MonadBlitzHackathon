@@ -1,0 +1,5 @@
+# yük testi ve canlı deneme çıktıları; .live-probe-key gizli anahtardır, asla commit etme
+.live-probe-key
+*.out
+*.log
+stress-result-*.json
