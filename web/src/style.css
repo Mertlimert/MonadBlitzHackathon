@@ -869,8 +869,8 @@ button:disabled {
   display: flex;
   justify-content: center;
   align-items: center;
-  margin: -30px -8px 0;
-  padding: 0 44px;
+  margin: -30px 0 0;
+  padding: 0 40px;
   min-height: 48px;
   pointer-events: none;
 }
@@ -909,7 +909,8 @@ button:disabled {
 .modal-x {
   pointer-events: auto;
   position: absolute;
-  right: -10px;
+  /* rides on the frame's right rail but never past the panel's outer edge */
+  right: -6px;
   top: 50%;
   transform: translateY(-50%);
   width: 44px;
@@ -1117,6 +1118,10 @@ button:disabled {
   .forge-wrap .panel-head {
     margin-top: -14px;
     min-height: 40px;
+  }
+  /* docked to the right edge with no right rail: keep the boss on screen */
+  .forge-wrap .modal-x {
+    right: calc(4px + var(--sr));
   }
   .forge-wrap .panel-title {
     min-height: 40px;
