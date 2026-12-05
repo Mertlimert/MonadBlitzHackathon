@@ -14,6 +14,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export const MODEL_NAMES = [
   'character', 'blacksmith', 'forge', 'metin_stone', 'sword', 'house', 'tree', 'lantern', 'fence', 'well', 'crate', 'banner',
   'wall', 'tower', 'gate', 'stall', 'signpost', 'smithy', 'house2', 'cypress', 'rock', 'tuft', 'flowers',
+  'ruins', 'stele', 'deadtree', 'glowshroom',
+  'house3', 'cart', 'woodpile', 'haystack', 'pots', 'beehives',
+  'cinar', 'cesme', 'kahve', 'kilim',
 ] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 

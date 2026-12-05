@@ -32,7 +32,8 @@ NOTES = {
 }
 ORDER = ["character", "sword", "metin_stone", "forge", "blacksmith", "house", "tree", "lantern",
          "fence", "well", "crate", "banner", "wall", "tower", "gate", "stall", "signpost", "smithy",
-         "house2", "cypress", "rock", "tuft", "flowers"]
+         "house2", "cypress", "rock", "tuft", "flowers", "ruins", "stele", "deadtree", "glowshroom",
+         "house3", "cart", "woodpile", "haystack", "pots", "beehives", "cinar", "cesme", "kahve", "kilim"]
 
 
 def glb_json(path):

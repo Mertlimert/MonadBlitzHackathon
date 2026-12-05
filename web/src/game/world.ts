@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAtmosphere } from './atmosphere';
 import { bake, bakedModel, blobShadow, box, cloneModel, cyl, glowSprite, glowTexture, instancedModel, mat, mesh, rng } from './assets';
 
 export interface Collider {
@@ -66,7 +67,7 @@ export function groundHeight(x: number, z: number): number {
 }
 
 function makeGround(): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(160, 160, 48, 48).rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(160, 160, 40, 40).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const A = new THREE.Color(0x6a8a44);
@@ -150,27 +151,6 @@ function pavingTexture(): THREE.CanvasTexture {
 }
 
 
-function skyDome(): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#1b2250');
-  grad.addColorStop(0.2, '#2f3a74');
-  grad.addColorStop(0.33, '#5d5590');
-  grad.addColorStop(0.42, '#b77a92');
-  grad.addColorStop(0.465, '#eea27c');
-  grad.addColorStop(0.5, '#8f7189');
-  grad.addColorStop(1.0, '#8f7189');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 4, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(120, 20, 12), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false }));
-  m.renderOrder = -10;
-  return m;
-}
 
 function makeHouse(w: number, d: number, h: number, roofColor: number): THREE.Group {
   const glb = bakedModel('house');
@@ -601,12 +581,18 @@ export class World {
   private cloths: THREE.Object3D[] = [];
   private flies: THREE.Points | null = null;
   private flyBase = new Float32Array(0);
+  private atm: { update(dt: number, camera: THREE.Camera): void };
+  private atmCam: THREE.Camera | null = null;
   private t = 0;
 
   constructor(scene: THREE.Scene) {
     scene.background = new THREE.Color(FOG_COLOR);
     scene.fog = new THREE.Fog(FOG_COLOR, 26, 84);
-    scene.add(skyDome());
+    // painted dusk sky, distant mountain rings, dust motes and birds (atmosphere.ts)
+    this.atm = createAtmosphere(scene);
+    scene.onBeforeRender = (_r, _s, cam) => {
+      this.atmCam = cam;
+    };
 
     // --- light: dusk. Cool sky fill + one low warm sun with a single static shadow map.
     scene.add(new THREE.HemisphereLight(0xa9b2ea, 0x5e4a3e, 1.8));
@@ -748,7 +734,7 @@ export class World {
       const [x, z] = polar(a * deg, WALL_R + 0.9);
       towerMats.push(M(x, z, a * deg + Math.PI, 1, 1, 1, 0));
     }
-    const towers = instancedModel('tower', towerMats);
+    const towers = sectored('tower', towerMats, 4);
     if (towers) scene.add(towers);
     const gatePos = polar(GATE_A, WALL_R);
     const gate = bakedModel('gate');
@@ -773,19 +759,19 @@ export class World {
     }
 
     // --- houses outside the wall: their roofs and lit windows make the skyline
-    const houseSpots: Array<[number, number, 'house' | 'house2']> = [
-      [140, 19.5, 'house2'], [163, 18.6, 'house'], [190, 19.6, 'house2'], [214, 18.4, 'house'],
-      [238, 19.4, 'house2'], [262, 18.6, 'house'], [290, 18.8, 'house2'], [175, 27, 'house'], [226, 27.5, 'house2'],
+    const houseSpots: Array<[number, number, 'house' | 'house2' | 'house3']> = [
+      [140, 19.5, 'house2'], [163, 18.6, 'house'], [190, 19.6, 'house2'], [200, 26.5, 'house3'],
+      [250, 20.5, 'house2'], [268, 19, 'house3'], [290, 18.8, 'house2'], [175, 27, 'house3'], [226, 27.5, 'house2'],
     ];
-    const houseMats: Record<'house' | 'house2', THREE.Matrix4[]> = { house: [], house2: [] };
+    const houseMats: Record<'house' | 'house2' | 'house3', THREE.Matrix4[]> = { house: [], house2: [], house3: [] };
     houseSpots.forEach(([a, d, kind], i) => {
       const [x, z] = polar(a * deg, d);
       const s = 0.95 + (i % 3) * 0.06;
       houseMats[kind].push(M(x, z, Math.atan2(-x, -z) + (r() - 0.5) * 0.3, s, s, s));
       taken.push([x, z, 4.2]);
     });
-    for (const kind of ['house', 'house2'] as const) {
-      const inst = instancedModel(kind, houseMats[kind]);
+    for (const kind of ['house', 'house2', 'house3'] as const) {
+      const inst = sectored(kind, houseMats[kind], 6);
       if (inst) scene.add(inst);
       else {
         for (const m of houseMats[kind]) {
@@ -863,7 +849,7 @@ export class World {
 
     // --- lanterns: around the square, along the path and in the clearing
     const lanternSpots: Array<[number, number]> = [
-      polar(40 * deg, 9.5), polar(-40 * deg, 9.5), polar(140 * deg, 9.6), polar(220 * deg, 9.6), polar(80 * deg, 9.8),
+      polar(24 * deg, 9.6), polar(-40 * deg, 9.5), polar(122 * deg, 10.2), polar(94 * deg, 9.9),
     ];
     {
       // one on the path side, one at the far edge of the clearing (clear of the stones)
@@ -935,6 +921,91 @@ export class World {
       scene.add(rm);
     }
 
+    // --- the clearing's story: shrine ruins behind the stones, a carved stele, a wishing tree, glowing mushrooms
+    const clearingProps: Array<['ruins' | 'stele' | 'deadtree', number, number, number, number]> = [
+      ['ruins', CLEARING.x + 2.2, CLEARING.y - 9.4, 0.35, 0], // name, x, z, yaw, collider radius (0 = outside the walkable area)
+      ['stele', CLEARING.x + 4.6, CLEARING.y + 2.2, -0.9, 0.55],
+      ['deadtree', CLEARING.x - 3.9, CLEARING.y - 3.4, 2.2, 0.45],
+    ];
+    for (const [name, x, z, ry, cr] of clearingProps) {
+      const o = bakedModel(name);
+      if (!o) continue;
+      o.position.set(x, groundHeight(x, z), z);
+      o.rotation.y = ry;
+      scene.add(o);
+      if (cr) this.colliders.push({ x, z, r: cr });
+      taken.push([x, z, name === 'ruins' ? 2.8 : 1.0]);
+    }
+    const shroomMats: THREE.Matrix4[] = [];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + r() * 0.4;
+      const d = i % 3 === 0 ? 1.4 + r() * 0.5 : CLEARING_R - 0.6 + r() * 1.2;
+      const x = CLEARING.x + Math.sin(a) * d;
+      const z = CLEARING.y + Math.cos(a) * d;
+      if (pathDist(x, z) < 1.4) continue;
+      let ok = true;
+      for (const [sx, sz] of STONE_POSITIONS) if (Math.hypot(sx - x, sz - z) < 1.3) ok = false;
+      if (ok) shroomMats.push(M(x, z, r() * 6.3, 0.9 + r() * 0.6));
+    }
+    const shrooms = instancedModel('glowshroom', shroomMats, '', undefined, false);
+    if (shrooms) scene.add(shrooms);
+
+    // --- square landmarks (landmarks.py): the old plane tree, the fountain, the teahouse corner, rugs drying on a line
+    {
+      const face = (x: number, z: number) => Math.atan2(-x, -z); // local +Z towards the well
+      const spots: Array<['cinar' | 'cesme' | 'kahve' | 'kilim', number, number, number, number, Array<[number, number, number]>]> = [
+        // name, angle, radius, scale, yaw offset, colliders in local space [x, z, r]
+        ['cinar', 224, 16.6, 0.8, 0.6, [[0, 0, 0.8]]], // just outside the north-west wall: canopy over the wall, skyline
+        ['cesme', 232, 11.4, 1, 0, [[-0.5, 0.2, 0.8], [0.5, 0.2, 0.8], [0, 1.2, 0.6]]],
+        ['kahve', 62, 9.4, 1, 0, [[-2.3, -1.55, 0.25], [2.3, -1.55, 0.25], [-2.3, 1.55, 0.25], [2.3, 1.55, 0.25], [1.9, -1.15, 0.4]]],
+        ['kilim', 152, 11.6, 1, 0, [[-1.5, 0, 0.2], [1.5, 0, 0.2]]],
+      ];
+      for (const [name, a, d, s, dy, cols] of spots) {
+        const [x, z] = polar(a * deg, d);
+        const o = bakedModel(name);
+        if (!o) continue;
+        o.position.set(x, 0, z);
+        o.rotation.y = face(x, z) + dy;
+        o.scale.setScalar(s);
+        scene.add(o);
+        o.updateMatrixWorld(true);
+        taken.push([x, z, name === 'cinar' ? 4.6 : 2.4]);
+        for (const [lx, lz, lr] of cols) {
+          const p = new THREE.Vector3(lx, 0, lz).applyMatrix4(o.matrixWorld);
+          this.colliders.push({ x: p.x, z: p.z, r: lr * s });
+        }
+        if (name === 'kahve') {
+          const g = glowSprite(0xffb050, 2.0, 0.55);
+          g.position.set(0, 2.0, 0).applyMatrix4(o.matrixWorld);
+          scene.add(g);
+          this.lanternGlows.push(g);
+        }
+      }
+    }
+
+    // --- village life (decor.py): woodpile by the smithy, pots by the market, an ox-cart on the path, farm corners outside
+    {
+      const pathAt = (t: number): [number, number] => [GATE_IN[0] + (CLEARING.x - GATE_IN[0]) * t, GATE_IN[1] + (CLEARING.y - GATE_IN[1]) * t];
+      const [cx, cz] = pathAt(0.3);
+      const decor: Array<['woodpile' | 'pots' | 'cart' | 'haystack' | 'beehives', number, number, number, number]> = [
+        ['woodpile', FORGE_POS.x - 4.6, FORGE_POS.z - 1.2, 0.15, 1.1], // name, x, z, yaw, collider radius (0 = not walkable there)
+        ['pots', ...polar(312 * deg, 9.7), 0.6, 0.85],
+        ['cart', cx, cz + 2.9, Math.PI / 2 + 0.25, 0],
+        ['haystack', ...polar(198 * deg, 23.5), 0, 0],
+        ['haystack', ...polar(122 * deg, 24.5), 1.3, 0],
+        ['beehives', ...polar(246 * deg, 22.5), 66 * deg, 0],
+      ];
+      for (const [name, x, z, ry, cr] of decor) {
+        const o = bakedModel(name);
+        if (!o) continue;
+        o.position.set(x, groundHeight(x, z), z);
+        o.rotation.y = ry;
+        scene.add(o);
+        if (cr) this.colliders.push({ x, z, r: cr });
+        taken.push([x, z, 1.6]);
+      }
+    }
+
     // --- trees: cypresses close around the clearing, mixed trees in a ring outside the walls
     const treeMats: THREE.Matrix4[][] = [[], [], [], [], []]; // tree variants 0..3, cypress
     const okTree = (x: number, z: number) => {
@@ -955,7 +1026,7 @@ export class World {
       taken.push([x, z, 0.6]);
       n++;
     }
-    for (let i = 0, n = 0; i < 900 && n < 46; i++) {
+    for (let i = 0, n = 0; i < 900 && n < 34; i++) {
       const a = r() * Math.PI * 2;
       const d = 16 + r() * 28;
       const x = Math.sin(a) * d;
@@ -1000,7 +1071,7 @@ export class World {
     // --- grass tufts and flowers outside the paving (instanced, no shadows)
     const tuftMats: THREE.Matrix4[] = [];
     const flowerMats: THREE.Matrix4[] = [];
-    for (let i = 0; i < 900 && tuftMats.length + flowerMats.length < 220; i++) {
+    for (let i = 0; i < 900 && tuftMats.length + flowerMats.length < 170; i++) {
       const nearClearing = i % 4 === 0;
       const a = r() * Math.PI * 2;
       const d = nearClearing ? 2 + r() * 8 : SQUARE_R + 0.6 + r() * 22;
@@ -1073,6 +1144,7 @@ export class World {
       p.needsUpdate = true;
       (this.flies.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(t * 3.1) * 0.25;
     }
+    if (this.atmCam) this.atm.update(dt, this.atmCam);
     for (const s of this.stones) s.update(dt);
   }
 
@@ -1118,15 +1190,14 @@ export const INTRO_SECONDS = 3.2;
 const _ia = new THREE.Vector3();
 const _ib = new THREE.Vector3();
 /**
- * Camera pose for the opening fly-in, k from 0 to 1: starts high over the metin clearing looking at the smithy,
- * sweeps round to the south and comes down behind the spawn point, where the normal follow camera takes over.
+ * Camera pose for the opening fly-in, k from 0 to 1: starts as a wide establishing shot (mountains, sunset sky,
+ * the plane tree over the wall, the smithy chimney), then glides in and tilts down to behind the spawn point,
+ * where the normal follow camera takes over.
  */
 export function introPose(k: number, pos: THREE.Vector3, look: THREE.Vector3): void {
   const e = k * k * (3 - 2 * k);
-  const a = (1 - e) * 1.9 + e * 0.02; // orbit angle around the square, 0 = south
-  const r = 30 - e * 12.5;
-  pos.set(Math.sin(a) * r, 26 - e * 15, Math.cos(a) * r + e * 5.2);
-  _ia.set(4, 1.5, -6);
+  pos.set(14 + (0.6 - 14) * e + Math.sin(e * Math.PI) * 4, 12 + (11 - 12) * e + Math.sin(e * Math.PI) * 3, 22 + (17 - 22) * e);
+  _ia.set(-6, 5, -30);
   _ib.set(0.6, 1, 5.2);
-  look.copy(_ia).lerp(_ib, e);
+  look.copy(_ia).lerp(_ib, e * e);
 }
