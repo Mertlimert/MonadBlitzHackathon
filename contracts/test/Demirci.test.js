@@ -46,6 +46,17 @@ describe("Demirci", function () {
     await expect(game.connect(others[0]).mine()).to.be.revertedWithCustomError(game, "KayitYok");
   });
 
+  it("metin taşı: keskin kılıç daha çok cevher keser (seviye + 1)", async function () {
+    expect(await game.mineYield(0)).to.equal(1n);
+    expect(await game.mineYield(8)).to.equal(9n);
+    await farm(ali, 1);
+    await upgradeOnce(ali); // +0 -> +1 kesin
+    const before = (await game.getPlayer(ali.address)).cevher;
+    await mine(8);
+    await game.connect(ali).mine();
+    expect((await game.getPlayer(ali.address)).cevher).to.equal(before + 2n);
+  });
+
   it("+basma: cevher yetmezse olmaz, +0 -> +1 kesin başarılı", async function () {
     await expect(game.connect(ali).startUpgrade()).to.be.revertedWithCustomError(game, "CevherYetersiz");
     await farm(ali, 1);

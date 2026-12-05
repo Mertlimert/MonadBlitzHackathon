@@ -7,7 +7,10 @@
     "test": "hardhat test",
     "wallet": "node scripts/wallet.js",
     "deploy": "hardhat run scripts/deploy.js --network monadTestnet",
-    "check": "hardhat run scripts/check.js --network monadTestnet"
+    "check": "hardhat run scripts/check.js --network monadTestnet",
+    "node": "hardhat node",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "check:local": "hardhat run scripts/check.js --network localhost"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",

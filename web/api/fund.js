@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     return json(res, 400, { error: 'gövde okunamadı' });
   }
   const address = body?.address;
-  if (!address || !isAddress(address)) return json(res, 400, { error: 'adres geçersiz' });
+  if (!address || !isAddress(address, { strict: false })) return json(res, 400, { error: 'adres geçersiz' });
   if (ROOM_KEY && body?.k !== ROOM_KEY) return json(res, 403, { error: 'oda anahtarı yanlış' });
 
   const used = counts.get(address.toLowerCase()) || 0;

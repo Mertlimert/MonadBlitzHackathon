@@ -126,13 +126,18 @@ contract Demirci {
         emit Registered(msg.sender, name);
     }
 
-    /// @notice Metin taşı kes: 1 cevher kazan. Bekleme süresini blok sayacı tutar.
+    /// @notice Bir kesimde kazanılan cevher: kılıç ne kadar keskinse o kadar çok (seviye + 1).
+    function mineYield(uint8 level) public pure returns (uint32) {
+        return uint32(level) + 1;
+    }
+
+    /// @notice Metin taşı kes: kılıcının seviyesi + 1 cevher kazan. Bekleme süresini blok sayacı tutar.
     function mine() external {
         Player storage p = _me();
         uint64 ready = p.lastMineBlock + MINE_COOLDOWN;
         if (p.lastMineBlock != 0 && block.number < ready) revert TasHenuzHazirDegil(ready);
         p.lastMineBlock = uint64(block.number);
-        p.cevher += 1;
+        p.cevher += mineYield(p.level);
         emit Mined(msg.sender, p.cevher);
     }
 
