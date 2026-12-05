@@ -212,6 +212,11 @@ interface ApiState {
 
 const lc = (a: unknown) => String(a ?? '').toLowerCase();
 
+interface FundError {
+  status: number;
+  text: string;
+}
+
 export class RealChain implements Chain {
   readonly isMock = false;
   /** Optional progress hook for the loading screen ("Cüzdan fonlanıyor…"). */
@@ -293,7 +298,9 @@ export class RealChain implements Chain {
     if (balance < LOW_BALANCE) {
       this.onStatus?.(`Cüzdan fonlanıyor… ${address.slice(0, 8)}…${address.slice(-4)}`);
       const before = balance;
-      void this.requestFund(true);
+      let fundErr: FundError | null = null;
+      const ask = () => void this.requestFund(true).then((e) => (fundErr = e));
+      ask();
       const t0 = Date.now();
       for (let i = 1; ; i++) {
         await sleep(1000);
@@ -301,7 +308,18 @@ export class RealChain implements Chain {
         if (balance >= LOW_BALANCE || balance > before) break;
         // had some gas already and the treasury did not answer: play on, refill later
         if (balance > 0n && Date.now() - t0 > 12_000) break;
-        if (i % 8 === 0) void this.requestFund(true);
+        const err = fundErr as FundError | null;
+        if (balance === 0n && err) {
+          // waiting will not help: room key wrong, per-wallet limit reached, no treasury key
+          if (err.status === 403 || err.status === 429 || err.status === 500) {
+            throw new Error(`Cüzdan fonlanamadı: ${err.text}. Görevliye haber ver ya da sayfayı yenile.`);
+          }
+          this.onStatus?.(`Cüzdan fonlanıyor… (kasa yanıt vermedi: ${err.text}, yeniden deneniyor)`);
+        }
+        if (balance === 0n && Date.now() - t0 > 45_000) {
+          throw new Error(`Cüzdan fonlanamadı${err ? ` (${err.text})` : ''}. Sayfayı yenile ya da biraz sonra tekrar dene.`);
+        }
+        if (i % 8 === 0) ask();
       }
     }
     this.balanceEst = balance;
@@ -351,10 +369,10 @@ export class RealChain implements Chain {
     return this.account.address;
   }
 
-  /** POST /api/fund with the room key from the page URL (?k=...). Throttled unless forced. */
-  private async requestFund(force = false): Promise<void> {
+  /** POST /api/fund with the room key from the page URL (?k=...). Throttled unless forced. Returns the refusal, if any. */
+  private async requestFund(force = false): Promise<FundError | null> {
     const now = Date.now();
-    if (!force && now - this.lastFundAt < FUND_THROTTLE_MS) return;
+    if (!force && now - this.lastFundAt < FUND_THROTTLE_MS) return null;
     this.lastFundAt = now;
     try {
       const body: Record<string, string> = { address: this.account.address };
@@ -364,9 +382,19 @@ export class RealChain implements Chain {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (!r.ok) console.warn('fon isteği reddedildi', r.status, await r.text().catch(() => ''));
+      if (r.ok) return null;
+      const raw = await r.text().catch(() => '');
+      let text = `HTTP ${r.status}`;
+      try {
+        text = String((JSON.parse(raw) as { error?: string }).error || text);
+      } catch {
+        /* not JSON */
+      }
+      console.warn('fon isteği reddedildi', r.status, raw);
+      return { status: r.status, text };
     } catch (e) {
       console.warn('fon isteği gönderilemedi', e);
+      return { status: 0, text: 'sunucuya ulaşılamadı' };
     }
   }
 

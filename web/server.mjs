@@ -9,7 +9,8 @@
 // Kullanım:
 //   node server.mjs           Monad testnet (kontrat: CONTRACT_ADDRESS ya da contracts/deployments/monadTestnet.json)
 //   node server.mjs local     yerel taklit zincir (contracts: npm run node + npm run deploy:local)
-// Ortam: PORT (3000), TREASURY_KEY (fon için gizli anahtar), RPC_URLS, FUND_AMOUNT, FUND_LIMIT, ROOM_KEY
+// Ortam: PORT (3000), TREASURY_KEY (fon için gizli anahtar), RPC_URLS, FUND_AMOUNT, FUND_LIMIT, ROOM_KEY,
+//       KEEPER=0 (yarım kalan +basma / düelloları kasadan kapatan bekçiyi kapatır)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -42,6 +43,7 @@ if (local) {
 const { default: stateHandler } = await import('./api/state.js');
 const { default: fundHandler } = await import('./api/fund.js');
 const rpc = await import('./api/_rpc.js');
+const keeper = await import('./api/_keeper.js');
 
 const PORT = Number(process.env.PORT || 3000);
 const DIST = path.join(here, 'dist');
@@ -200,6 +202,7 @@ function refreshState() {
       // başarısız okuma, elde iyi bir kopya varken onu ezmesin
       if (r.status === 200 || !stateCache || stateCache.status !== 200 || Date.now() - stateCache.at > STATE_STALE_MAX_MS) stateCache = r;
       stateInflight = null;
+      if (r.status === 200) void keeper.keep(r.body);
       return stateCache;
     });
   }
@@ -216,6 +219,10 @@ async function getState() {
   }
   return refreshState();
 }
+
+// Bekçi açıkken (TREASURY_KEY var, KEEPER=0 değil) durum, kimse bakmasa da birkaç saniyede bir okunur:
+// telefonlar kilitliyken de yarım kalan +basma ve düellolar kapanır.
+if (keeper.keeperEnabled()) setInterval(() => void getState(), 3000).unref();
 
 async function serveState(req, res) {
   const r = await getState();

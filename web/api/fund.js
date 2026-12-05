@@ -106,3 +106,44 @@ export default async function handler(req, res) {
     return json(res, 502, { error: String(e?.shortMessage || e?.message || e) });
   }
 }
+
+// ───────── kasadan başka işlemler (bekçi: takılı +basma / düello kapatma) ─────────
+// Fon gönderimiyle AYNI sıra ve nonce sayacını kullanır: iki iş birbirinin nonce'unu ezmez.
+let treasuryAccount = null;
+export function treasury() {
+  const k = process.env.TREASURY_KEY;
+  if (!k) return null;
+  treasuryAccount ||= privateKeyToAccount(k.startsWith('0x') ? k : `0x${k}`);
+  return treasuryAccount;
+}
+
+/** Kasadan sözleşme çağrısı: yerelde imzalar, havuz üzerinden yollar, hash döner (makbuz beklemez). */
+export async function treasuryCall(to, data, gas) {
+  const account = treasury();
+  if (!account) throw new Error('TREASURY_KEY tanımlı değil');
+  const pub = publicClient();
+  const gasPrice = await pub.getGasPrice();
+  return serial(async () => {
+    const chainNonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
+    const nonce = nextNonce !== null && nextNonce > chainNonce ? nextNonce : chainNonce;
+    try {
+      const raw = await account.signTransaction({
+        chainId: monadTestnet.id,
+        type: 'eip1559',
+        to,
+        data,
+        gas,
+        nonce,
+        maxFeePerGas: gasPrice * 2n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+        value: 0n,
+      });
+      const hash = await pub.request({ method: 'eth_sendRawTransaction', params: [raw] });
+      nextNonce = nonce + 1;
+      return hash;
+    } catch (e) {
+      nextNonce = null;
+      throw e;
+    }
+  });
+}
