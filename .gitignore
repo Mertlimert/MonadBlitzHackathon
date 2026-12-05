@@ -11,3 +11,5 @@ contracts/typechain-types/
 *.blend1
 assets/previews/
 .DS_Store
+
+__pycache__/

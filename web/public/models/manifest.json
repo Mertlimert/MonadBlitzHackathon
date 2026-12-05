@@ -1,0 +1,1540 @@
+{
+ "generator": "assets/blender/*.py (Blender 4.3.0, headless)",
+ "units": "metres",
+ "up": "+Y",
+ "forward": "+Z (Blender -Y)",
+ "conventions": "Origin at base centre on the ground plane. Flat shaded, no textures, colours in material baseColorFactor.",
+ "models": [
+  {
+   "file": "character.glb",
+   "bytes": 41408,
+   "triangles": 524,
+   "size_m": {
+    "x": 0.97,
+    "y": 1.83,
+    "z": 0.583
+   },
+   "bbox_min": [
+    -0.485,
+    0.0,
+    -0.323
+   ],
+   "bbox_max": [
+    0.485,
+    1.83,
+    0.26
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "ArmL",
+     "parent": "Character",
+     "translation": [
+      0.348,
+      1.33,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "SwordSocket",
+     "parent": "ArmR",
+     "translation": [
+      0.0,
+      -0.62,
+      0.0
+     ],
+     "rotation": [
+      0.985,
+      0.0,
+      0.0,
+      0.174
+     ],
+     "mesh": false
+    },
+    {
+     "name": "ArmR",
+     "parent": "Character",
+     "translation": [
+      -0.348,
+      1.33,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Head",
+     "parent": "Character",
+     "translation": [
+      0.0,
+      1.4,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "LegL",
+     "parent": "Character",
+     "translation": [
+      0.135,
+      0.8,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "LegR",
+     "parent": "Character",
+     "translation": [
+      -0.135,
+      0.8,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Torso",
+     "parent": "Character",
+     "translation": [
+      0.0,
+      0.9,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Character",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Tint",
+     "baseColorFactor": [
+      0.028,
+      0.283,
+      0.25,
+      1.0
+     ]
+    },
+    {
+     "name": "Skin",
+     "baseColorFactor": [
+      0.761,
+      0.392,
+      0.184,
+      1.0
+     ]
+    },
+    {
+     "name": "Leather",
+     "baseColorFactor": [
+      0.195,
+      0.068,
+      0.023,
+      1.0
+     ]
+    },
+    {
+     "name": "Trim",
+     "baseColorFactor": [
+      0.584,
+      0.361,
+      0.068,
+      1.0
+     ]
+    },
+    {
+     "name": "Eye",
+     "baseColorFactor": [
+      0.012,
+      0.008,
+      0.007,
+      1.0
+     ]
+    },
+    {
+     "name": "Hair",
+     "baseColorFactor": [
+      0.042,
+      0.02,
+      0.012,
+      1.0
+     ]
+    },
+    {
+     "name": "Sash",
+     "baseColorFactor": [
+      0.578,
+      0.041,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "Trousers",
+     "baseColorFactor": [
+      0.694,
+      0.597,
+      0.381,
+      1.0
+     ]
+    },
+    {
+     "name": "Boots",
+     "baseColorFactor": [
+      0.068,
+      0.028,
+      0.014,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Root 'Character'. Limbs are separate nodes with origins at joints. Recolour material 'Tint'. SwordSocket (child of ArmR): attach sword.glb with identity transform."
+  },
+  {
+   "file": "sword.glb",
+   "bytes": 8304,
+   "triangles": 106,
+   "size_m": {
+    "x": 0.067,
+    "y": 0.323,
+    "z": 1.035
+   },
+   "bbox_min": [
+    -0.034,
+    -0.175,
+    -0.89
+   ],
+   "bbox_max": [
+    0.034,
+    0.148,
+    0.145
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Sword",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    }
+   ],
+   "materials": [
+    {
+     "name": "Grip",
+     "baseColorFactor": [
+      0.147,
+      0.023,
+      0.014,
+      1.0
+     ]
+    },
+    {
+     "name": "Guard",
+     "baseColorFactor": [
+      0.584,
+      0.361,
+      0.068,
+      1.0
+     ]
+    },
+    {
+     "name": "Blade",
+     "baseColorFactor": [
+      0.624,
+      0.687,
+      0.761,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Node 'Sword', origin at grip centre. Blender local: blade +Y, cutting edge +Z. glTF local: blade along -Z, cutting edge +Y. Add emissive to material 'Blade'."
+  },
+  {
+   "file": "metin_stone.glb",
+   "bytes": 32028,
+   "triangles": 382,
+   "size_m": {
+    "x": 1.828,
+    "y": 1.63,
+    "z": 1.907
+   },
+   "bbox_min": [
+    -0.913,
+    0.0,
+    -0.972
+   ],
+   "bbox_max": [
+    0.915,
+    1.63,
+    0.935
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Glow",
+     "parent": "MetinStone",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Rock",
+     "parent": "MetinStone",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Rubble",
+     "parent": "MetinStone",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "MetinStone",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Glow",
+     "baseColorFactor": [
+      0.195,
+      0.023,
+      0.672,
+      1.0
+     ],
+     "emissiveFactor": [
+      0.456,
+      0.072,
+      1.0
+     ],
+     "emissiveStrength": 3
+    },
+    {
+     "name": "Rock",
+     "baseColorFactor": [
+      0.042,
+      0.034,
+      0.061,
+      1.0
+     ]
+    },
+    {
+     "name": "RockDark",
+     "baseColorFactor": [
+      0.019,
+      0.016,
+      0.03,
+      1.0
+     ]
+    },
+    {
+     "name": "Rubble",
+     "baseColorFactor": [
+      0.068,
+      0.058,
+      0.08,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Material 'Glow' is emissive (strength 3, KHR_materials_emissive_strength). Nodes Rock / Glow / Rubble."
+  },
+  {
+   "file": "forge.glb",
+   "bytes": 51436,
+   "triangles": 764,
+   "size_m": {
+    "x": 4.0,
+    "y": 3.35,
+    "z": 3.0
+   },
+   "bbox_min": [
+    -2.0,
+    0.0,
+    -1.5
+   ],
+   "bbox_max": [
+    2.0,
+    3.35,
+    1.5
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Anvil",
+     "parent": "Forge",
+     "translation": [
+      0.55,
+      0.575,
+      0.62
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Barrel",
+     "parent": "Forge",
+     "translation": [
+      1.38,
+      0.06,
+      -0.78
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Fire",
+     "parent": "Forge",
+     "translation": [
+      -0.85,
+      0.5,
+      -0.32
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Floor",
+     "parent": "Forge",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Furnace",
+     "parent": "Forge",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Stump",
+     "parent": "Forge",
+     "translation": [
+      0.55,
+      0.06,
+      0.62
+     ],
+     "mesh": true
+    },
+    {
+     "name": "ToolRack",
+     "parent": "Forge",
+     "translation": [
+      1.42,
+      0.06,
+      0.42
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Forge",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Iron",
+     "baseColorFactor": [
+      0.047,
+      0.053,
+      0.067,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.254,
+      0.102,
+      0.032,
+      1.0
+     ]
+    },
+    {
+     "name": "Water",
+     "baseColorFactor": [
+      0.042,
+      0.381,
+      0.352,
+      1.0
+     ]
+    },
+    {
+     "name": "Fire",
+     "baseColorFactor": [
+      1.0,
+      0.195,
+      0.01,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.144,
+      0.005
+     ],
+     "emissiveStrength": 3
+    },
+    {
+     "name": "Paving",
+     "baseColorFactor": [
+      0.235,
+      0.209,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.323,
+      0.296,
+      0.246,
+      1.0
+     ]
+    },
+    {
+     "name": "Brick",
+     "baseColorFactor": [
+      0.376,
+      0.08,
+      0.042,
+      1.0
+     ]
+    },
+    {
+     "name": "Soot",
+     "baseColorFactor": [
+      0.023,
+      0.016,
+      0.014,
+      1.0
+     ]
+    },
+    {
+     "name": "BrickLight",
+     "baseColorFactor": [
+      0.509,
+      0.144,
+      0.072,
+      1.0
+     ]
+    },
+    {
+     "name": "WoodLight",
+     "baseColorFactor": [
+      0.546,
+      0.314,
+      0.117,
+      1.0
+     ]
+    },
+    {
+     "name": "Blade",
+     "baseColorFactor": [
+      0.624,
+      0.687,
+      0.761,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Furnace mouth and 'Anvil' face +Z (glTF). Material 'Fire' is emissive. 'Floor' paving slab can be hidden."
+  },
+  {
+   "file": "blacksmith.glb",
+   "bytes": 40292,
+   "triangles": 490,
+   "size_m": {
+    "x": 1.084,
+    "y": 1.83,
+    "z": 0.765
+   },
+   "bbox_min": [
+    -0.542,
+    0.0,
+    -0.292
+   ],
+   "bbox_max": [
+    0.542,
+    1.83,
+    0.473
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "ArmL",
+     "parent": "Blacksmith",
+     "translation": [
+      0.426,
+      1.33,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Hammer",
+     "parent": "SwordSocket",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "SwordSocket",
+     "parent": "ArmR",
+     "translation": [
+      0.0,
+      -0.62,
+      0.0
+     ],
+     "rotation": [
+      0.985,
+      0.0,
+      0.0,
+      0.174
+     ],
+     "mesh": false
+    },
+    {
+     "name": "ArmR",
+     "parent": "Blacksmith",
+     "translation": [
+      -0.426,
+      1.33,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Head",
+     "parent": "Blacksmith",
+     "translation": [
+      0.0,
+      1.4,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "LegL",
+     "parent": "Blacksmith",
+     "translation": [
+      0.165,
+      0.8,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "LegR",
+     "parent": "Blacksmith",
+     "translation": [
+      -0.165,
+      0.8,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Torso",
+     "parent": "Blacksmith",
+     "translation": [
+      0.0,
+      0.9,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Blacksmith",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Shirt",
+     "baseColorFactor": [
+      0.644,
+      0.552,
+      0.352,
+      1.0
+     ]
+    },
+    {
+     "name": "Skin",
+     "baseColorFactor": [
+      0.761,
+      0.392,
+      0.184,
+      1.0
+     ]
+    },
+    {
+     "name": "Leather",
+     "baseColorFactor": [
+      0.195,
+      0.068,
+      0.023,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.323,
+      0.144,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "Iron",
+     "baseColorFactor": [
+      0.068,
+      0.076,
+      0.095,
+      1.0
+     ]
+    },
+    {
+     "name": "Eye",
+     "baseColorFactor": [
+      0.012,
+      0.008,
+      0.007,
+      1.0
+     ]
+    },
+    {
+     "name": "Sash",
+     "baseColorFactor": [
+      0.578,
+      0.041,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "Beard",
+     "baseColorFactor": [
+      0.044,
+      0.034,
+      0.031,
+      1.0
+     ]
+    },
+    {
+     "name": "Trousers",
+     "baseColorFactor": [
+      0.07,
+      0.068,
+      0.084,
+      1.0
+     ]
+    },
+    {
+     "name": "Boots",
+     "baseColorFactor": [
+      0.068,
+      0.028,
+      0.014,
+      1.0
+     ]
+    },
+    {
+     "name": "Apron",
+     "baseColorFactor": [
+      0.112,
+      0.042,
+      0.016,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Root 'Blacksmith'. Same rig as character. 'Hammer' is a child of SwordSocket."
+  },
+  {
+   "file": "house.glb",
+   "bytes": 42076,
+   "triangles": 616,
+   "size_m": {
+    "x": 5.705,
+    "y": 4.68,
+    "z": 5.245
+   },
+   "bbox_min": [
+    -2.853,
+    0.0,
+    -2.55
+   ],
+   "bbox_max": [
+    2.853,
+    4.68,
+    2.695
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Door",
+     "parent": "House",
+     "translation": [
+      0.0,
+      0.3,
+      1.9
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Roof",
+     "parent": "House",
+     "translation": [
+      0.0,
+      2.85,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Walls",
+     "parent": "House",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Windows",
+     "parent": "House",
+     "translation": [
+      0.0,
+      1.12,
+      1.9
+     ],
+     "mesh": true
+    },
+    {
+     "name": "House",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Door",
+     "baseColorFactor": [
+      0.195,
+      0.074,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "DoorPanel",
+     "baseColorFactor": [
+      0.275,
+      0.107,
+      0.034,
+      1.0
+     ]
+    },
+    {
+     "name": "Trim",
+     "baseColorFactor": [
+      0.584,
+      0.361,
+      0.068,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.323,
+      0.296,
+      0.246,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.485,
+      0.091,
+      0.042,
+      1.0
+     ]
+    },
+    {
+     "name": "RoofRidge",
+     "baseColorFactor": [
+      0.262,
+      0.047,
+      0.023,
+      1.0
+     ]
+    },
+    {
+     "name": "Plaster",
+     "baseColorFactor": [
+      0.823,
+      0.738,
+      0.552,
+      1.0
+     ]
+    },
+    {
+     "name": "Window",
+     "baseColorFactor": [
+      1.0,
+      0.694,
+      0.254,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.571,
+      0.133
+     ],
+     "emissiveStrength": 1.2000000476837158
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Door + two windows on the +Z (glTF) side. Material 'Window' is lightly emissive."
+  },
+  {
+   "file": "tree.glb",
+   "bytes": 34636,
+   "triangles": 428,
+   "size_m": {
+    "x": 3.312,
+    "y": 4.103,
+    "z": 2.489
+   },
+   "bbox_min": [
+    -1.642,
+    0.0,
+    -1.328
+   ],
+   "bbox_max": [
+    1.67,
+    4.103,
+    1.162
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Canopy",
+     "parent": "Tree",
+     "translation": [
+      0.0,
+      2.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Trunk",
+     "parent": "Tree",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Tree",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Leaves",
+     "baseColorFactor": [
+      0.114,
+      0.296,
+      0.051,
+      1.0
+     ]
+    },
+    {
+     "name": "LeavesDark",
+     "baseColorFactor": [
+      0.058,
+      0.181,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "LeavesLight",
+     "baseColorFactor": [
+      0.275,
+      0.434,
+      0.065,
+      1.0
+     ]
+    },
+    {
+     "name": "Bark",
+     "baseColorFactor": [
+      0.156,
+      0.068,
+      0.027,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Recolour 'Leaves', 'LeavesLight', 'LeavesDark' for autumn variants."
+  },
+  {
+   "file": "lantern.glb",
+   "bytes": 13132,
+   "triangles": 162,
+   "size_m": {
+    "x": 0.92,
+    "y": 2.25,
+    "z": 0.46
+   },
+   "bbox_min": [
+    -0.23,
+    0.0,
+    -0.23
+   ],
+   "bbox_max": [
+    0.69,
+    2.25,
+    0.23
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Lamp",
+     "parent": "Lantern",
+     "translation": [
+      0.52,
+      1.52,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Post",
+     "parent": "Lantern",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Lantern",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Lamp",
+     "baseColorFactor": [
+      1.0,
+      0.644,
+      0.195,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.515,
+      0.091
+     ],
+     "emissiveStrength": 3
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.323,
+      0.296,
+      0.246,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.195,
+      0.078,
+      0.025,
+      1.0
+     ]
+    },
+    {
+     "name": "Iron",
+     "baseColorFactor": [
+      0.033,
+      0.037,
+      0.047,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.485,
+      0.091,
+      0.042,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Lamp hangs on an arm towards +X. Material 'Lamp' is emissive; node 'Lamp' marks where to put a point light."
+  },
+  {
+   "file": "fence.glb",
+   "bytes": 5316,
+   "triangles": 60,
+   "size_m": {
+    "x": 2.003,
+    "y": 1.1,
+    "z": 0.141
+   },
+   "bbox_min": [
+    -1.001,
+    0.0,
+    -0.071
+   ],
+   "bbox_max": [
+    1.001,
+    1.1,
+    0.071
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "FenceMesh",
+     "parent": "Fence",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Fence",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "WoodDark",
+     "baseColorFactor": [
+      0.147,
+      0.058,
+      0.019,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.254,
+      0.102,
+      0.032,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "2 m segment along X, posts inset so segments tile every 2 m."
+  },
+  {
+   "file": "well.glb",
+   "bytes": 18668,
+   "triangles": 264,
+   "size_m": {
+    "x": 2.4,
+    "y": 2.66,
+    "z": 1.903
+   },
+   "bbox_min": [
+    -1.2,
+    0.0,
+    -0.952
+   ],
+   "bbox_max": [
+    1.2,
+    2.66,
+    0.952
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "WellMesh",
+     "parent": "Well",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Well",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.205,
+      0.184,
+      0.15,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.323,
+      0.296,
+      0.246,
+      1.0
+     ]
+    },
+    {
+     "name": "Water",
+     "baseColorFactor": [
+      0.042,
+      0.381,
+      0.352,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.195,
+      0.078,
+      0.025,
+      1.0
+     ]
+    },
+    {
+     "name": "Rope",
+     "baseColorFactor": [
+      0.578,
+      0.434,
+      0.195,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.485,
+      0.091,
+      0.042,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": ""
+  },
+  {
+   "file": "crate.glb",
+   "bytes": 9016,
+   "triangles": 132,
+   "size_m": {
+    "x": 0.8,
+    "y": 0.8,
+    "z": 0.8
+   },
+   "bbox_min": [
+    -0.4,
+    0.0,
+    -0.4
+   ],
+   "bbox_max": [
+    0.4,
+    0.8,
+    0.4
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "CrateMesh",
+     "parent": "Crate",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Crate",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.434,
+      0.238,
+      0.08,
+      1.0
+     ]
+    },
+    {
+     "name": "WoodDark",
+     "baseColorFactor": [
+      0.195,
+      0.089,
+      0.03,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": ""
+  },
+  {
+   "file": "banner.glb",
+   "bytes": 9176,
+   "triangles": 82,
+   "size_m": {
+    "x": 1.055,
+    "y": 3.24,
+    "z": 0.4
+   },
+   "bbox_min": [
+    -0.2,
+    0.0,
+    -0.2
+   ],
+   "bbox_max": [
+    0.855,
+    3.24,
+    0.2
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Cloth",
+     "parent": "BannerPole",
+     "translation": [
+      0.1,
+      2.86,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Pole",
+     "parent": "BannerPole",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "BannerPole",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Banner",
+     "baseColorFactor": [
+      0.578,
+      0.041,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "BannerTrim",
+     "baseColorFactor": [
+      0.028,
+      0.283,
+      0.25,
+      1.0
+     ]
+    },
+    {
+     "name": "Emblem",
+     "baseColorFactor": [
+      0.807,
+      0.546,
+      0.102,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.323,
+      0.296,
+      0.246,
+      1.0
+     ]
+    },
+    {
+     "name": "Wood",
+     "baseColorFactor": [
+      0.195,
+      0.078,
+      0.025,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": ""
+  }
+ ]
+}

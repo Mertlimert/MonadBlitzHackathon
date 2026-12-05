@@ -1,0 +1,86 @@
+// POST /api/fund  { address, k }
+// Oyuncunun tarayıcısındaki geçici cüzdana işlem ücreti için küçük bir miktar testnet MON yollar.
+// Oyuncu cüzdan kurmaz, onay penceresi görmez; ücreti oyun kasası karşılar.
+import { createWalletClient, fallback, http, isAddress, parseEther } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { RPC_URLS, json, monadTestnet, publicClient } from './_shared.js';
+
+const AMOUNT = parseEther(process.env.FUND_AMOUNT || '0.3');
+const MIN_BALANCE = parseEther(process.env.FUND_MIN_BALANCE || '0.06');
+const ROOM_KEY = process.env.ROOM_KEY || '';
+const PER_ADDRESS_LIMIT = Number(process.env.FUND_LIMIT || 6);
+
+// Sunucusuz ortamda kalıcı değil; yalnızca aynı örnek içinde kaba bir fren.
+const counts = new Map();
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    res.statusCode = 204;
+    return res.end();
+  }
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST gerekli' });
+
+  const key = process.env.TREASURY_KEY;
+  if (!key) return json(res, 500, { error: 'TREASURY_KEY tanımlı değil' });
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch {
+    return json(res, 400, { error: 'gövde okunamadı' });
+  }
+  const address = body?.address;
+  if (!address || !isAddress(address)) return json(res, 400, { error: 'adres geçersiz' });
+  if (ROOM_KEY && body?.k !== ROOM_KEY) return json(res, 403, { error: 'oda anahtarı yanlış' });
+
+  const used = counts.get(address.toLowerCase()) || 0;
+  if (used >= PER_ADDRESS_LIMIT) return json(res, 429, { error: 'bu cüzdan için sınır doldu' });
+
+  try {
+    const pub = publicClient();
+    const balance = await pub.getBalance({ address });
+    if (balance >= MIN_BALANCE) return json(res, 200, { ok: true, funded: false, balance });
+
+    const account = privateKeyToAccount(key.startsWith('0x') ? key : `0x${key}`);
+    const wallet = createWalletClient({
+      account,
+      chain: monadTestnet,
+      transport: fallback(RPC_URLS.map((u) => http(u, { timeout: 6000, retryCount: 1 }))),
+    });
+    const gasPrice = await pub.getGasPrice();
+
+    let lastError;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'latest' });
+        const hash = await wallet.sendTransaction({
+          to: address,
+          value: AMOUNT,
+          gas: 21000n,
+          nonce,
+          maxFeePerGas: gasPrice * 2n,
+          maxPriorityFeePerGas: 2_000_000_000n,
+        });
+        counts.set(address.toLowerCase(), used + 1);
+        return json(res, 200, { ok: true, funded: true, tx: hash, amount: AMOUNT });
+      } catch (e) {
+        lastError = e;
+        // Aynı anda gelen iki istek aynı nonce'u kapmış olabilir: kısa bekle, yeniden dene.
+        await new Promise((r) => setTimeout(r, 350 + Math.random() * 400));
+      }
+    }
+    return json(res, 502, { error: String(lastError?.shortMessage || lastError?.message || lastError) });
+  } catch (e) {
+    return json(res, 502, { error: String(e?.shortMessage || e?.message || e) });
+  }
+}
