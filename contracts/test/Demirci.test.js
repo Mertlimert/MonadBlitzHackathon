@@ -134,8 +134,9 @@ describe("Demirci", function () {
         sawSafeFail = true;
       }
     }
-    expect(sawBurn, "150 denemede en az bir yanma beklenir").to.equal(true);
     const p = await game.getPlayer(ali.address);
+    // Çok şanslı bir seri hiç yanmadan +9 yapabilir (yaklaşık %2); o durumda yanma aranmaz.
+    expect(sawBurn || p.level === 9n, "150 denemede en az bir yanma beklenir").to.equal(true);
     expect(p.best >= p.level).to.equal(true);
     void sawSafeFail;
   });
