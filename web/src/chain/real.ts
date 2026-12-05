@@ -4,7 +4,9 @@ import {
   defineChain,
   encodeFunctionData,
   formatEther,
+  formatTransactionReceipt,
   http,
+  keccak256,
   parseAbi,
   parseEther,
   parseEventLogs,
@@ -145,6 +147,43 @@ function errText(e: unknown): string {
   return any?.cause?.reason || any?.shortMessage || any?.details || any?.message || String(e);
 }
 
+const BUSY_TEXT = 'Zincir bağlantısı şu an yoğun, işlem gönderilemedi. Birkaç saniye sonra tekrar dene.';
+
+function chainOf(e: unknown): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  let cur = e as Record<string, unknown> | undefined;
+  for (let i = 0; cur && i < 8; i++) {
+    out.push(cur);
+    cur = cur.cause as Record<string, unknown> | undefined;
+  }
+  return out;
+}
+
+/** The RPC (our /rpc proxy, or every upstream behind it) is overloaded / unreachable / timed out. */
+function isBusy(e: unknown): boolean {
+  return chainOf(e).some((c) => {
+    const status = Number(c.status);
+    return (
+      status === 429 ||
+      status >= 500 ||
+      c.code === -32005 ||
+      c.name === 'TimeoutError' ||
+      /rate limit|yoğun|too many requests|failed to fetch|fetch failed|networkerror|load failed|timed out/i.test(String(c.message ?? c.shortMessage ?? ''))
+    );
+  });
+}
+
+function isUnsupported(e: unknown): boolean {
+  return chainOf(e).some(
+    (c) => c.code === -32601 || c.code === -32004 || /method not found|not supported|does not exist|unknown method|not available/i.test(String(c.message ?? '')),
+  );
+}
+
+/** The node refused the tx outright (it was never accepted). */
+function isRejection(e: unknown): boolean {
+  return /nonce too low|nonce too high|insufficient funds|intrinsic gas|invalid|underpriced|exceeds block gas limit|max fee per gas less/i.test(errText(e));
+}
+
 /** Cuts a name to at most `max` UTF-8 bytes without splitting a character. */
 function clipBytes(s: string, max: number): string {
   const enc = new TextEncoder();
@@ -217,6 +256,11 @@ export class RealChain implements Chain {
   private acting = 0;
   private settlingLeftover = false;
 
+  /** undefined = not tried yet; false = the RPC does not support eth_sendRawTransactionSync */
+  private syncOk: boolean | undefined;
+  /** shown to the player when the RPC is busy and a send is being retried */
+  onBusy: ((text: string) => void) | undefined;
+
   private oddsCache: number[] | null = null;
   private costsCache: number[] | null = null;
 
@@ -226,7 +270,8 @@ export class RealChain implements Chain {
   ) {
     this.client = createPublicClient({
       chain: monadTestnet,
-      transport: http(rpcUrl, { retryCount: 2, timeout: 10_000 }),
+      // batch: calls made in the same tick travel as one HTTP request to the server's /rpc proxy
+      transport: http(rpcUrl, { retryCount: 1, timeout: 15_000, batch: true }),
       pollingInterval: 250,
       cacheTime: 0,
     });
@@ -261,11 +306,24 @@ export class RealChain implements Chain {
     }
     this.balanceEst = balance;
 
-    const [nonce, head, cooldown] = await Promise.all([
-      this.client.getTransactionCount({ address, blockTag: 'pending' }),
-      this.client.getBlockNumber({ cacheTime: 0 }),
-      this.read<bigint>('MINE_COOLDOWN').catch(() => BigInt(RULES.mineCooldownBlocks)),
-    ]);
+    // a busy RPC at startup must not leave the player on an error screen: retry quietly
+    let nonce = 0;
+    let head = 0n;
+    let cooldown: bigint = BigInt(RULES.mineCooldownBlocks);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        [nonce, head, cooldown] = await Promise.all([
+          this.client.getTransactionCount({ address, blockTag: 'pending' }),
+          this.client.getBlockNumber({ cacheTime: 0 }),
+          this.read<bigint>('MINE_COOLDOWN').catch(() => BigInt(RULES.mineCooldownBlocks)),
+        ]);
+        break;
+      } catch (e) {
+        if (attempt >= 6) throw isBusy(e) ? new Error(BUSY_TEXT) : e;
+        this.onStatus?.('Zincir bağlantısı yoğun, yeniden deneniyor…');
+        await sleep(1500 + attempt * 700);
+      }
+    }
     this.nonce = nonce;
     this.cooldownBlocks = BigInt(cooldown);
     this.noteHead(head);
@@ -392,7 +450,7 @@ export class RealChain implements Chain {
   private async sendRaw(data: Hex, key: GasKey): Promise<TransactionReceipt> {
     const gas = GAS_LIMITS[key];
     const nonce = this.nonce++; // synchronous increment: safe for back-to-back sends
-    let hash: Hex;
+    let receipt: TransactionReceipt;
     try {
       const raw = await this.account.signTransaction({
         chainId: CHAIN_ID,
@@ -405,18 +463,17 @@ export class RealChain implements Chain {
         maxPriorityFeePerGas: MAX_PRIORITY_FEE,
         value: 0n,
       });
-      hash = await this.client.request({ method: 'eth_sendRawTransaction', params: [raw] });
+      receipt = await this.broadcast(raw);
     } catch (e) {
-      // resync the local nonce, the tx never made it
+      // resync the local nonce, the tx may never have made it
       this.nonce = await this.client
         .getTransactionCount({ address: this.account.address, blockTag: 'pending' })
         .catch(() => nonce);
+      if (isBusy(e)) throw new Error(BUSY_TEXT);
       const low = /insufficient funds|balance/i.test(errText(e));
       if (low) void this.requestFund();
       throw new Error(low ? 'Cüzdanda gas kalmadı, yeniden fonlanıyor… birazdan tekrar dene.' : errText(e));
     }
-    // A hall of phones shares one Wi-Fi IP against a rate-limited public RPC: poll about once per block.
-    const receipt = await this.client.waitForTransactionReceipt({ hash, pollingInterval: RPC_POLL_MS, timeout: 30_000 });
     this.noteHead(receipt.blockNumber);
     if (receipt.blockNumber > this.lastTxBlock) this.lastTxBlock = receipt.blockNumber;
     const used = Number(receipt.gasUsed);
@@ -426,6 +483,53 @@ export class RealChain implements Chain {
     // Monad bills the limit, not the usage
     void this.upkeepBalance(gas * (receipt.effectiveGasPrice ?? MAX_FEE));
     return receipt;
+  }
+
+  /**
+   * Fewest calls per transaction: eth_sendRawTransactionSync returns the receipt in ONE call.
+   * If the RPC does not know it, fall back to send + receipt polling (about once per block).
+   * The RPC being busy (429 / all upstreams down) gets one quiet retry of the SAME signed tx
+   * (same hash, so a double send is harmless), then a plain-Turkish error.
+   */
+  private async broadcast(raw: Hex): Promise<TransactionReceipt> {
+    const hash = keccak256(raw);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (this.syncOk !== false) {
+          try {
+            const r = await this.client.request(
+              { method: 'eth_sendRawTransactionSync' as 'eth_sendRawTransaction', params: [raw] },
+              { retryCount: 0 },
+            );
+            this.syncOk = true;
+            return formatTransactionReceipt(r as unknown as Parameters<typeof formatTransactionReceipt>[0]);
+          } catch (e) {
+            if (isUnsupported(e)) {
+              this.syncOk = false;
+              console.info('eth_sendRawTransactionSync yok, makbuz yoklamaya geçildi');
+            } else if (isRejection(e) && attempt === 0) {
+              throw e; // never accepted: nonce / funds / invalid
+            }
+            // otherwise it may or may not be in: (re)send the same tx and wait for its receipt
+          }
+        }
+        try {
+          await this.client.request({ method: 'eth_sendRawTransaction', params: [raw] });
+        } catch (e) {
+          // a retry of a tx that already went in answers "already known" / "nonce too low"
+          if (!(attempt > 0 || this.syncOk !== false) || !/already known|known transaction|nonce too low/i.test(errText(e))) throw e;
+        }
+        // A hall of phones shares the server's upstream quota: poll about once per block.
+        return await this.client.waitForTransactionReceipt({ hash, pollingInterval: RPC_POLL_MS, timeout: 30_000 });
+      } catch (e) {
+        if (attempt === 0 && isBusy(e)) {
+          this.onBusy?.(BUSY_TEXT + ' Bir kez daha deneniyor…');
+          await sleep(1500 + Math.random() * 1000);
+          continue;
+        }
+        throw e;
+      }
+    }
   }
 
   private async tx(functionName: GasKey, args: unknown[], simulate = true): Promise<TransactionReceipt> {
@@ -440,7 +544,19 @@ export class RealChain implements Chain {
       }
     }
     const receipt = await this.sendRaw(data, functionName);
-    if (receipt.status !== 'success') throw new Error(`İşlem zincirde geri çevrildi (${functionName})`);
+    if (receipt.status !== 'success') {
+      // not pre-checked: ask the chain now why it would fail, for a readable message
+      if (!simulate) {
+        try {
+          await this.simulate(data);
+        } catch (e) {
+          const err = new Error(errText(e)) as Error & { contractError?: string };
+          err.contractError = contractErrorName(e);
+          throw err;
+        }
+      }
+      throw new Error(`İşlem zincirde geri çevrildi (${functionName})`);
+    }
     return receipt;
   }
 
@@ -451,6 +567,9 @@ export class RealChain implements Chain {
   }
 
   private async waitForBlock(target: bigint): Promise<void> {
+    // sleep out the expected time first instead of polling the RPC every block
+    const ahead = Number(target) - this.headEstimate();
+    if (ahead > 0) await sleep(Math.min(20_000, ahead * this.blockMs + 80));
     for (let i = 0; i < 300; i++) {
       const head = await this.client.getBlockNumber({ cacheTime: 0 });
       this.noteHead(head);
@@ -528,10 +647,12 @@ export class RealChain implements Chain {
   async getPlayer(addr: Addr): Promise<PlayerView | null> {
     const k = addr.toLowerCase();
     const snapshotOk = performance.now() - this.playersAt < STALE_PLAYERS_MS && this.playersHead >= this.lastTxBlock;
-    if (k !== this.me().toLowerCase() && snapshotOk) {
+    // a snapshot taken after our latest tx already contains its effects, so it serves our own record too
+    if (snapshotOk) {
       const hit = this.players.get(k);
       if (hit) return hit;
     }
+    if (k === this.me().toLowerCase() && this.meFresh && this.meFresh.block >= this.lastTxBlock) return this.meFresh.view;
     try {
       return await this.getPlayerRpc(addr);
     } catch (e) {
@@ -600,7 +721,9 @@ export class RealChain implements Chain {
   }
 
   async mine(): Promise<{ cevher: number; tx: string; block: bigint }> {
-    const receipt = await this.tx('mine', []);
+    // the most frequent action: no eth_call pre-check (the UI already waits out the cooldown);
+    // on a revert tx() asks for the reason afterwards
+    const receipt = await this.tx('mine', [], false);
     const ev = this.events(receipt, 'Mined')[0];
     const total = Number(ev?.args.cevher ?? 0);
     // The Mined event carries the NEW TOTAL. The amount gained is mineYield(level) = level + 1;

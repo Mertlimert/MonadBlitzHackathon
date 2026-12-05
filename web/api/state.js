@@ -47,7 +47,9 @@ export default async function handler(req, res) {
       const ev = decode(log);
       if (ev) events.set(`${ev.tx}:${ev.logIndex}`, ev);
     }
-    if (head > lastTo) lastTo = head;
+    // uçlar arası geçişte bir uç birkaç blok geride olabilir: son blokları bir sonraki okumada yeniden iste
+    // (olaylar tx:logIndex ile birleştiği için tekrar sorun değil)
+    if (head - 3n > lastTo) lastTo = head - 3n;
     for (const [k, ev] of events) if (ev.block < floor) events.delete(k);
 
     const list = [...events.values()].sort((a, b) =>

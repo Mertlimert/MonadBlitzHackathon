@@ -1,9 +1,9 @@
 // POST /api/fund  { address, k }
 // Oyuncunun tarayıcısındaki geçici cüzdana işlem ücreti için küçük bir miktar testnet MON yollar.
 // Oyuncu cüzdan kurmaz, onay penceresi görmez; ücreti oyun kasası karşılar.
-import { createWalletClient, fallback, http, isAddress, parseEther } from 'viem';
+import { createWalletClient, isAddress, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { RPC_URLS, json, monadTestnet, publicClient } from './_shared.js';
+import { json, monadTestnet, poolTransport, publicClient } from './_shared.js';
 
 const AMOUNT = parseEther(process.env.FUND_AMOUNT || '0.3');
 const MIN_BALANCE = parseEther(process.env.FUND_MIN_BALANCE || '0.06');
@@ -69,7 +69,7 @@ export default async function handler(req, res) {
     const wallet = createWalletClient({
       account,
       chain: monadTestnet,
-      transport: fallback(RPC_URLS.map((u) => http(u, { timeout: 6000, retryCount: 1 }))),
+      transport: poolTransport(),
     });
     const gasPrice = await pub.getGasPrice();
 

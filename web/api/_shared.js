@@ -1,5 +1,6 @@
 // Vercel sunucu fonksiyonlarının ortak parçaları.
-import { createPublicClient, defineChain, fallback, http } from 'viem';
+import { createPublicClient, custom, defineChain } from 'viem';
+import { UPSTREAMS, request } from './_rpc.js';
 
 export const monadTestnet = defineChain({
   id: 10143,
@@ -8,19 +9,17 @@ export const monadTestnet = defineChain({
   rpcUrls: { default: { http: ['https://testnet-rpc.monad.xyz'] } },
 });
 
-export const RPC_URLS = (
-  process.env.RPC_URLS || 'https://testnet-rpc.monad.xyz,https://rpc-testnet.monadinfra.com'
-)
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+export const RPC_URLS = UPSTREAMS.map((u) => u.url);
+
+/** Yedekli uç havuzu (api/_rpc.js): 429 / 5xx / zaman aşımında sıradaki uca geçer. */
+export const poolTransport = () => custom({ request }, { retryCount: 0 });
 
 export const CONTRACT_ADDRESS = process.env.CONTRACT_ADDRESS || process.env.VITE_CONTRACT_ADDRESS || '';
 
 export function publicClient() {
   return createPublicClient({
     chain: monadTestnet,
-    transport: fallback(RPC_URLS.map((u) => http(u, { timeout: 4000, retryCount: 1 }))),
+    transport: poolTransport(),
   });
 }
 

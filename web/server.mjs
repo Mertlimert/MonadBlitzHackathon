@@ -2,6 +2,7 @@
 //   /            -> web/dist (derlenmiş oyun)
 //   /api/state   -> api/state.js, sunucu belleğinde ~1 sn paylaşılan önbellekle
 //   /api/fund    -> api/fund.js
+//   /rpc         -> JSON-RPC vekili (api/_rpc.js): telefonlar zincire bunun üzerinden konuşur
 //   /healthz     -> "ok"
 //   /ws          -> canlı konum yayını (WebSocket)
 //
@@ -40,6 +41,7 @@ if (local) {
 
 const { default: stateHandler } = await import('./api/state.js');
 const { default: fundHandler } = await import('./api/fund.js');
+const rpc = await import('./api/_rpc.js');
 
 const PORT = Number(process.env.PORT || 3000);
 const DIST = path.join(here, 'dist');
@@ -239,6 +241,39 @@ async function serveState(req, res) {
 // ───────────────────────── HTTP ─────────────────────────
 
 const MAX_BODY = 2048;
+const MAX_RPC_BODY = 32 * 1024;
+
+async function readLimited(req, limit) {
+  const chunks = [];
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > limit) return null;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function serveRpc(req, res) {
+  if (req.method === 'GET') {
+    // ölçüm: kaç çağrı geldi, kaçı üst uca gitti
+    const ups = rpc.UPSTREAMS.map((u) => ({ url: u.url, ok: u.ok, fail: u.fail, resting: Math.max(0, u.until - Date.now()) }));
+    return send(res, 200, JSON.stringify({ ...rpc.stats, upstreams: ups }), 'application/json; charset=utf-8');
+  }
+  if (req.method !== 'POST') return send(res, 405, 'POST gerekli');
+  if (Number(req.headers['content-length'] || 0) > MAX_RPC_BODY) return send(res, 413, 'too large');
+  const text = await readLimited(req, MAX_RPC_BODY);
+  if (text === null) return send(res, 413, 'too large');
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return send(res, 400, JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON okunamadı' } }), 'application/json');
+  }
+  const [status, out] = await rpc.handleRpcBody(body);
+  res.setHeader('Cache-Control', 'no-store');
+  return send(res, status, JSON.stringify(out), 'application/json; charset=utf-8');
+}
 
 const server = http.createServer(async (req, res) => {
   let url;
@@ -251,6 +286,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/healthz') return send(res, 200, 'ok');
     if (p === '/api/state') return await serveState(req, res);
+    if (p === '/rpc') return await serveRpc(req, res);
     if (p === '/api/fund') {
       if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(res, 413, 'too large');
       return await fundHandler(req, res);

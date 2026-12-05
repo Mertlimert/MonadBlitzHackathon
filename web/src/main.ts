@@ -9,6 +9,8 @@ async function boot(): Promise<void> {
   let ui: UI | null = null;
   const chain = createChain((text) => ui?.showLoading(text));
   ui = new UI(chain, isMock);
+  // real chain: a short note when the RPC is busy and a transaction is being retried
+  if ('onBusy' in chain) (chain as { onBusy?: (t: string) => void }).onBusy = (t) => ui?.toast(t);
   ui.showLoading('Köy hazırlanıyor…');
 
   const gm = new URLSearchParams(location.search).get('gm') === '1';
