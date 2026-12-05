@@ -31,7 +31,12 @@ interface Other {
   /** last swing counter seen on the live feed */
   hits: number;
   isLive: boolean;
+  /** seconds since this player dropped off the live feed (shrinks away, then is removed) */
+  leaving: number;
 }
+
+/** a player who left the live feed shrinks away over this long, then leaves the scene */
+const LEAVE_S = 0.6;
 
 function hexToRgb(hex: number): [number, number, number] {
   return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
@@ -675,6 +680,16 @@ export class Game {
     list = list.filter((p) => p.addr.toLowerCase() !== mine);
     const liveNow = this.live?.fresh();
     const isLive = (p: PlayerView) => (liveNow?.has(p.addr.toLowerCase()) ? 1 : 0);
+    // Real chain: only players connected RIGHT NOW (on the /ws feed) stand on the square; the rest
+    // stay in the ranking and the event feed only. No /ws at all = nobody else on the map.
+    // (Demo mode keeps its bots.)
+    if (!isMock) {
+      list = list.filter((p) => {
+        const k = p.addr.toLowerCase();
+        const o = this.others.get(k);
+        return liveNow?.has(k) || (o !== undefined && o.leaving < LEAVE_S);
+      });
+    }
     // players who are here right now come first, then the strongest swords
     list.sort((a, b) => isLive(b) - isLive(a) || b.level - a.level || b.wins - a.wins);
     list = list.slice(0, MAX_OTHERS);
@@ -686,8 +701,10 @@ export class Game {
       if (!o) {
         const spot = this.spotFor(key);
         const char = new Character('character', lookFromHash(hashAddr(key, 1), hashAddr(key, 2), hashAddr(key, 3)), hashAddr(key, 4));
-        char.root.position.set(spot.x, 0, spot.z);
-        char.root.rotation.y = spot.yaw;
+        const ls = liveNow?.get(key);
+        // a live player appears where they are, not at the address-derived spot
+        char.root.position.set(ls ? ls.x : spot.x, 0, ls ? ls.z : spot.z);
+        char.root.rotation.y = ls ? ls.r : spot.yaw;
         const sword = new SwordView();
         char.holder.add(sword.group);
         const label = drawLabel(null, p.name, `+${p.level}`, tierColor(p.level).css);
@@ -696,7 +713,7 @@ export class Game {
         this.scene.add(char.root);
         const collider = { x: spot.x, z: spot.z, r: 0.4 };
         this.world.colliders.push(collider);
-        o = { view: p, char, sword, label, labelKey: '', nextFlourish: 3 + Math.random() * 9, spot, collider, hits: -1, isLive: false };
+        o = { view: p, char, sword, label, labelKey: '', nextFlourish: 3 + Math.random() * 9, spot, collider, hits: -1, isLive: !!ls, leaving: 0 };
         this.others.set(key, o);
       }
       o.view = p;
@@ -726,6 +743,21 @@ export class Game {
    */
   private moveOther(o: Other, s: { x: number; z: number; r: number; moving: boolean; hits: number } | undefined, dt: number): void {
     const pos = o.char.root.position;
+    if (!s && !isMock) {
+      // dropped off the live feed (tab closed, phone locked, connection lost): shrink away;
+      // refreshPlayers then removes it. Coming back before that just restores it.
+      o.isLive = false;
+      o.leaving += dt;
+      o.char.root.scale.setScalar(Math.max(0.001, 1 - o.leaving / LEAVE_S));
+      o.collider.r = 0;
+      if (o.leaving >= LEAVE_S) this.refreshTimer = Math.min(this.refreshTimer, 0.05);
+      o.char.update(dt);
+      return;
+    }
+    if (o.leaving) {
+      o.leaving = 0;
+      o.char.root.scale.setScalar(1);
+    }
     const wasLive = o.isLive;
     o.isLive = !!s;
     const tx = s ? s.x : o.spot.x;
@@ -857,6 +889,15 @@ export class Game {
     const liveStates = this.live?.fresh(now);
     for (const [key, o] of this.others) this.moveOther(o, liveStates?.get(key), dt);
     if (this.duelAnims.size) this.stepDuels(dt);
+    // somebody connected who is not on the square yet: pull the list soon (at most once a second)
+    if (liveStates) {
+      for (const k of liveStates.keys()) {
+        if (!this.others.has(k)) {
+          this.refreshTimer = Math.min(this.refreshTimer, 1);
+          break;
+        }
+      }
+    }
     this.live?.update(p.x, p.z, this.player.root.rotation.y, moving, this.myHits);
     if (this.anvilSword.group.visible) {
       this.anvilSword.heat += (this.heatTarget - this.anvilSword.heat) * Math.min(1, dt * 5);

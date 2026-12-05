@@ -406,6 +406,13 @@ server.on('upgrade', (req, socket, head) => {
     ws.fresh = true; // ilk tikte tam liste alsın
     ws.on('pong', () => (ws.isAlive = true));
     ws.on('message', (d, bin) => onMessage(ws, d, bin));
+    // sekme kapandı: 10 sn zaman aşımını beklemeden haritadan kalksın (aynı cüzdan başka sekmede açık değilse)
+    ws.on('close', () => {
+      const k = ws.addr;
+      if (!k) return;
+      for (const c of wss.clients) if (c !== ws && c.addr === k) return;
+      if (live.delete(k)) gone.add(k);
+    });
     ws.on('error', () => undefined);
   });
 });
