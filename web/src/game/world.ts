@@ -28,15 +28,25 @@ export const BOUND_R = 12.4;
 const GATE_A = (105 * Math.PI) / 180;
 /** half width of the walkable path from the gate to the clearing */
 const PATH_HALF = 1.25;
-export const CLEARING = new THREE.Vector2(21.6, -3.4);
-export const CLEARING_R = 6.0;
+export const CLEARING = new THREE.Vector2(25.0, -3.4);
+/** big enough for a crowd: five stones on a ring, room to stand around each */
+export const CLEARING_R = 9.0;
+/** duel arena south of the square, reached through a gap in the fence */
+export const ARENA = new THREE.Vector2(0, 27);
+export const ARENA_R = 7.5;
 const FORGE_POS = new THREE.Vector3(-0.4, 0, -8.0);
 const FORGE_YAW = 0;
-export const STONE_POSITIONS: Array<[number, number]> = [2.4, 0.3, 4.5].map((a) => [CLEARING.x + Math.cos(a) * 2.7, CLEARING.y + Math.sin(a) * 2.7]);
+// ring of five, leaving the side the path comes in from (angle PI) open
+export const STONE_POSITIONS: Array<[number, number]> = [1.05, 2.09, 3.14, 4.19, 5.24].map((k) => {
+  const a = Math.PI + k;
+  return [CLEARING.x + Math.cos(a) * 4.8, CLEARING.y + Math.sin(a) * 4.8];
+});
 const ROOFS = [0xb4533a, 0x8e3f33, 0x4d5f6b];
 
 const polar = (a: number, r: number): [number, number] => [Math.sin(a) * r, Math.cos(a) * r];
 const GATE_IN = polar(GATE_A, BOUND_R - 1.0);
+/** where the south path leaves the square */
+const SOUTH_IN: [number, number] = [0, BOUND_R - 1.0];
 
 function closestOnSeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number, out: THREE.Vector2): THREE.Vector2 {
   const dx = bx - ax;
@@ -45,9 +55,12 @@ function closestOnSeg(px: number, pz: number, ax: number, az: number, bx: number
   return out.set(ax + dx * t, az + dz * t);
 }
 const _v2 = new THREE.Vector2();
+/** distance to the nearer of the two paths: east gate -> clearing, south gap -> arena */
 function pathDist(x: number, z: number): number {
   closestOnSeg(x, z, GATE_IN[0], GATE_IN[1], CLEARING.x, CLEARING.y, _v2);
-  return Math.hypot(x - _v2.x, z - _v2.y);
+  const a = Math.hypot(x - _v2.x, z - _v2.y);
+  closestOnSeg(x, z, SOUTH_IN[0], SOUTH_IN[1], ARENA.x, ARENA.y, _v2);
+  return Math.min(a, Math.hypot(x - _v2.x, z - _v2.y));
 }
 
 function noise(x: number, z: number): number {
@@ -61,7 +74,8 @@ const smooth = (a: number, b: number, v: number) => {
 
 /** Flat where people walk, rising into low hills around the village so the place sits in a bowl. */
 export function groundHeight(x: number, z: number): number {
-  const e = Math.min(Math.hypot(x, z) - 21, Math.hypot(x - CLEARING.x, z - CLEARING.y) - 11, pathDist(x, z) - 6);
+  // the arena term is wide on purpose: the follow camera sits ~13 m south of the player
+  const e = Math.min(Math.hypot(x, z) - 21, Math.hypot(x - CLEARING.x, z - CLEARING.y) - (CLEARING_R + 5), pathDist(x, z) - 6, Math.hypot(x - ARENA.x, z - ARENA.y) - (ARENA_R + 16));
   if (e <= 0) return 0;
   return smooth(0, 26, e) * (8 + 5 * noise(x, z)) + 0.35 * noise(x * 2.3, z * 2.3) * Math.min(1, e / 4);
 }
@@ -89,8 +103,9 @@ function makeGround(): THREE.Mesh {
     c.lerp(DIRT, 1 - smooth(SQUARE_R + 0.3, SQUARE_R + 2.6, Math.hypot(x, z)));
     c.lerp(PATH, 1 - smooth(0.9, 2.6, pathDist(x, z)));
     const dc = Math.hypot(x - CLEARING.x, z - CLEARING.y);
-    c.lerp(DARK, (1 - smooth(4.5, 10, dc)) * 0.85);
-    c.lerp(VIOLET, (1 - smooth(1, 5.5, dc)) * 0.55);
+    c.lerp(DARK, (1 - smooth(CLEARING_R - 1.5, CLEARING_R + 4, dc)) * 0.85);
+    c.lerp(VIOLET, (1 - smooth(1, CLEARING_R - 0.5, dc)) * 0.55);
+    c.lerp(DIRT, 1 - smooth(ARENA_R + 0.5, ARENA_R + 3, Math.hypot(x - ARENA.x, z - ARENA.y)));
     c.lerp(HILL, Math.min(1, h / 7) * 0.7);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
@@ -104,6 +119,111 @@ function makeGround(): THREE.Mesh {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * A painted wooden board (box) with text on the front (+Z) and back. arrow: 1 = points +X, -1 = points -X, 0 = none.
+ * The back face is drawn mirrored so the arrow still points the same way in the world when seen from behind.
+ */
+function textBoard(text: string, w: number, h: number, d: number, accent: string, arrow: 0 | 1 | -1): THREE.Mesh {
+  const face = (dir: 0 | 1 | -1) => {
+    const H = 128;
+    const W = Math.round((H * w) / h);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#7a5332';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,0.13)'; // planks
+    for (let y = H / 3; y < H; y += H / 3) g.fillRect(0, y - 2, W, 4);
+    g.strokeStyle = '#3e2714';
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, W - 10, H - 10);
+    const tip = dir ? H * 0.62 : 0;
+    if (dir) {
+      g.fillStyle = accent;
+      const x0 = dir > 0 ? W - 14 - tip : 14 + tip;
+      const x1 = dir > 0 ? W - 14 : 14;
+      g.beginPath();
+      g.moveTo(x0, H * 0.18);
+      g.lineTo(x1, H / 2);
+      g.lineTo(x0, H * 0.82);
+      g.closePath();
+      g.fill();
+    }
+    g.font = `700 ${Math.round(H * 0.56)}px "Trebuchet MS", system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const cx = W / 2 + (dir > 0 ? -tip / 2 : dir < 0 ? tip / 2 : 0);
+    g.lineWidth = 8;
+    g.strokeStyle = '#2a1a0c';
+    g.strokeText(text, cx, H / 2 + 4);
+    g.fillStyle = '#ffe7b0';
+    g.fillText(text, cx, H / 2 + 4);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return new THREE.MeshLambertMaterial({ map: t });
+  };
+  const wood = new THREE.MeshLambertMaterial({ color: 0x5e3f24 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [wood, wood, wood, wood, face(arrow), face((-arrow) as 0 | 1 | -1)]);
+  m.castShadow = true;
+  return m;
+}
+
+/** Sand floor for the arena: raked sand, a painted ring and a crossed-blades emblem in the middle. */
+function arenaTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#c9a874';
+  g.fillRect(0, 0, S, S);
+  const r = rng(77);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(120,88,50,0.16)' : 'rgba(255,240,200,0.14)';
+    g.fillRect(r() * S, r() * S, 2 + r() * 3, 2 + r() * 3);
+  }
+  g.strokeStyle = 'rgba(110,74,40,0.18)'; // raked circles
+  g.lineWidth = 2;
+  for (let k = 30; k < S / 2; k += 16) {
+    g.beginPath();
+    g.arc(S / 2, S / 2, k, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.strokeStyle = '#8c2f22';
+  g.lineWidth = 9;
+  g.beginPath();
+  g.arc(S / 2, S / 2, S * 0.44, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(S / 2, S / 2, S * 0.14, 0, Math.PI * 2);
+  g.stroke();
+  g.save();
+  g.translate(S / 2, S / 2);
+  g.fillStyle = '#8c2f22';
+  for (const a of [Math.PI / 4, -Math.PI / 4]) {
+    g.save();
+    g.rotate(a);
+    g.fillRect(-5, -S * 0.12, 10, S * 0.24);
+    g.fillRect(-16, S * 0.07, 32, 7);
+    g.restore();
+  }
+  g.fillStyle = '#d9a640';
+  g.beginPath();
+  g.moveTo(0, -14);
+  g.lineTo(14, 0);
+  g.lineTo(0, 14);
+  g.lineTo(-14, 0);
+  g.closePath();
+  g.fill();
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 function pavingTexture(): THREE.CanvasTexture {
   const S = 512;
@@ -602,10 +722,10 @@ export class World {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -34;
-    sc.right = 34;
-    sc.top = 34;
-    sc.bottom = -34;
+    sc.left = -40;
+    sc.right = 40;
+    sc.top = 40;
+    sc.bottom = -40;
     sc.near = 1;
     sc.far = 100;
     sun.shadow.bias = -0.0006;
@@ -711,6 +831,7 @@ export class World {
       wallMats.push(M(x, z, a, 1, 1, 1, 0));
     }
     for (let a = -68 * deg + step / 2; a < 68 * deg; a += step) {
+      if (Math.abs(a) < 1.7 / WALL_R) continue; // gap to the arena path
       const [x, z] = polar(a, mid);
       fenceMats.push(M(x, z, a, 1, 1, 1, 0));
     }
@@ -818,6 +939,12 @@ export class World {
       sign.position.set(6.1, 0, -1.1);
       scene.add(sign);
       this.colliders.push({ x: 6.1, z: -1.1, r: 0.4 });
+      // a big painted board over the purple arrow, pointing at the clearing
+      const toStone = Math.atan2(-(CLEARING.y - -1.1), CLEARING.x - 6.1);
+      const board = textBoard('Metin Taşı', 2.2, 0.56, 0.2, '#a25cff', 1);
+      board.position.set(Math.cos(toStone) * 1.18, 2.0, -Math.sin(toStone) * 1.18);
+      board.rotation.y = toStone;
+      sign.add(board);
     }
 
     // banners with swaying cloth: both sides of the smithy and inside the gate
@@ -826,6 +953,8 @@ export class World {
       [FORGE_POS.x + 3.9, FORGE_POS.z + 1.6],
       polar(GATE_A - 0.24, 11.2),
       polar(GATE_A + 0.24, 11.2),
+      [-2.6, BOUND_R + 1.6], [2.6, BOUND_R + 1.6], // fence gap towards the arena
+      [ARENA.x - ARENA_R - 1.9, ARENA.y], [ARENA.x + ARENA_R + 1.9, ARENA.y],
     ];
     for (const [x, z] of bannerSpots) {
       const src = cloneModel('banner');
@@ -855,8 +984,10 @@ export class World {
       // one on the path side, one at the far edge of the clearing (clear of the stones)
       const px = GATE_IN[0] + (CLEARING.x - GATE_IN[0]) * 0.45;
       const pz = GATE_IN[1] + (CLEARING.y - GATE_IN[1]) * 0.45;
-      lanternSpots.push([px, pz + 1.9], [CLEARING.x - 3.4, CLEARING.y - 4.6]);
+      lanternSpots.push([px, pz + 1.9], [CLEARING.x - 5.2, CLEARING.y - 6.9], [CLEARING.x + 7.6, CLEARING.y - 3.2], [CLEARING.x + 2.6, CLEARING.y + 8.2]);
     }
+    lanternSpots.push([1.9, (BOUND_R + ARENA.y - ARENA_R) / 2 + 0.6], [-1.9, ARENA.y - ARENA_R - 2.6]);
+    for (const a of [2.3, -2.3]) lanternSpots.push([ARENA.x + Math.sin(a) * (ARENA_R + 1.9), ARENA.y + Math.cos(a) * (ARENA_R + 1.9)]);
     const lanternMats = lanternSpots.map(([x, z]) => M(x, z, Math.atan2(-x, -z) - Math.PI / 2, 1, 1, 1, 0));
     const lanterns = instancedModel('lantern', lanternMats);
     if (lanterns) {
@@ -884,16 +1015,58 @@ export class World {
       this.stones.push(s);
       this.colliders.push({ x, z, r: 1.05 });
     });
-    this.clearingLight = new THREE.PointLight(0xa070ff, 7, 13, 1.5);
+    this.clearingLight = new THREE.PointLight(0xa070ff, 8, 18, 1.4);
     this.clearingLight.position.set(CLEARING.x, 2.6, CLEARING.y);
     scene.add(this.clearingLight);
     taken.push([CLEARING.x, CLEARING.y, CLEARING_R + 0.6]);
 
+    // --- duel arena south of the square: sand floor, low stone ring, a named gateway facing the village
+    {
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 0.35, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: arenaTexture() }));
+      floor.position.set(ARENA.x, 0.03, ARENA.y);
+      floor.receiveShadow = true;
+      scene.add(floor);
+      const WR = ARENA_R + 0.9;
+      const st = 2 * Math.asin(1 / WR);
+      const md = WR * Math.cos(st / 2);
+      const ringMats: THREE.Matrix4[] = [];
+      for (let a = st / 2; a < Math.PI * 2; a += st) {
+        if (Math.abs(a - Math.PI) < 2.0 / WR) continue; // entrance on the village side
+        const [x, z] = polar(a, md);
+        ringMats.push(M(ARENA.x + x, ARENA.y + z, a, 1, 0.5, 1, 0));
+      }
+      const ring = sectored('wall', ringMats, 1);
+      if (ring) scene.add(ring);
+      else {
+        const wm = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 1.2, 0.8).translate(0, 0.6, 0), mat(0x9b9283), ringMats.length);
+        ringMats.forEach((m, i) => wm.setMatrixAt(i, m));
+        scene.add(wm);
+      }
+      // gateway: two posts with torches and a name board
+      const gz = ARENA.y - WR;
+      const postMat = mat(0x5e3f24);
+      for (const sx of [-2.1, 2.1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.3, 0.34).translate(0, 1.65, 0), postMat);
+        post.position.set(ARENA.x + sx, 0, gz);
+        post.castShadow = true;
+        scene.add(post);
+        this.colliders.push({ x: ARENA.x + sx, z: gz, r: 0.35 });
+        const tg = glowSprite(0xff8a30, 1.8, 0.6);
+        tg.position.set(ARENA.x + sx, 3.5, gz);
+        scene.add(tg);
+        this.torchGlows.push(tg);
+      }
+      const name = textBoard('ARENA', 4.6, 0.85, 0.22, '#c8392b', 0);
+      name.position.set(ARENA.x, 3.0, gz);
+      scene.add(name);
+      taken.push([ARENA.x, ARENA.y, WR + 1.2]);
+    }
+
     // --- rocks: a ring that marks the edge of the clearing, plus scattered boulders
     const rockMats: THREE.Matrix4[] = [];
     const toGate = Math.atan2(GATE_IN[0] - CLEARING.x, GATE_IN[1] - CLEARING.y);
-    for (let i = 0; i < 16; i++) {
-      const a = toGate + 0.5 + (i / 16) * (Math.PI * 2 - 1.0) + (r() - 0.5) * 0.15;
+    for (let i = 0; i < 22; i++) {
+      const a = toGate + 0.4 + (i / 22) * (Math.PI * 2 - 0.8) + (r() - 0.5) * 0.12;
       const d = CLEARING_R + 0.9 + r() * 0.7;
       const x = CLEARING.x + Math.sin(a) * d;
       const z = CLEARING.y + Math.cos(a) * d;
@@ -923,9 +1096,9 @@ export class World {
 
     // --- the clearing's story: shrine ruins behind the stones, a carved stele, a wishing tree, glowing mushrooms
     const clearingProps: Array<['ruins' | 'stele' | 'deadtree', number, number, number, number]> = [
-      ['ruins', CLEARING.x + 2.2, CLEARING.y - 9.4, 0.35, 0], // name, x, z, yaw, collider radius (0 = outside the walkable area)
-      ['stele', CLEARING.x + 4.6, CLEARING.y + 2.2, -0.9, 0.55],
-      ['deadtree', CLEARING.x - 3.9, CLEARING.y - 3.4, 2.2, 0.45],
+      ['ruins', CLEARING.x + 2.2, CLEARING.y - 12.6, 0.35, 0], // name, x, z, yaw, collider radius (0 = outside the walkable area)
+      ['stele', CLEARING.x + 7.0, CLEARING.y + 3.4, -0.9, 0.55],
+      ['deadtree', CLEARING.x - 1.2, CLEARING.y - 7.6, 2.2, 0.45],
     ];
     for (const [name, x, z, ry, cr] of clearingProps) {
       const o = bakedModel(name);
@@ -937,9 +1110,9 @@ export class World {
       taken.push([x, z, name === 'ruins' ? 2.8 : 1.0]);
     }
     const shroomMats: THREE.Matrix4[] = [];
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + r() * 0.4;
-      const d = i % 3 === 0 ? 1.4 + r() * 0.5 : CLEARING_R - 0.6 + r() * 1.2;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + r() * 0.4;
+      const d = i % 3 === 0 ? 1.4 + r() * 0.8 : CLEARING_R - 0.6 + r() * 1.2;
       const x = CLEARING.x + Math.sin(a) * d;
       const z = CLEARING.y + Math.cos(a) * d;
       if (pathDist(x, z) < 1.4) continue;
@@ -1011,7 +1184,7 @@ export class World {
     const okTree = (x: number, z: number) => {
       if (Math.hypot(x, z) < WALL_R + 2.4) return false;
       if (Math.abs(x) < 15 && z > 8) return false; // camera side of the square
-      if (x > CLEARING.x - 8.5 && x < CLEARING.x + 8.5 && z > CLEARING.y + 2) return false; // camera side of the clearing
+      if (x > CLEARING.x - CLEARING_R - 2.5 && x < CLEARING.x + CLEARING_R + 2.5 && z > CLEARING.y + 2) return false; // camera side of the clearing
       if (pathDist(x, z) < 3.4) return false;
       return free(x, z, 1.9);
     };
@@ -1074,10 +1247,11 @@ export class World {
     for (let i = 0; i < 900 && tuftMats.length + flowerMats.length < 170; i++) {
       const nearClearing = i % 4 === 0;
       const a = r() * Math.PI * 2;
-      const d = nearClearing ? 2 + r() * 8 : SQUARE_R + 0.6 + r() * 22;
+      const d = nearClearing ? 2 + r() * (CLEARING_R + 2) : SQUARE_R + 0.6 + r() * 22;
       const x = nearClearing ? CLEARING.x + Math.sin(a) * d : Math.sin(a) * d;
       const z = nearClearing ? CLEARING.y + Math.cos(a) * d : Math.cos(a) * d;
-      if (Math.hypot(x, z) < SQUARE_R + 0.4 || pathDist(x, z) < 1.3) continue;
+      if (Math.hypot(x, z) < SQUARE_R + 0.4 || pathDist(x, z) < 1.3 || Math.hypot(x - ARENA.x, z - ARENA.y) < ARENA_R + 1.6) continue;
+      if (nearClearing && STONE_POSITIONS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 1.4)) continue;
       if (Math.abs(Math.hypot(x, z) - WALL_R) < 0.7) continue;
       let hit = false;
       for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.2) hit = true;
@@ -1165,22 +1339,34 @@ export class World {
     if (d0 <= BOUND_R) return;
     const dc = Math.hypot(p.x - CLEARING.x, p.z - CLEARING.y);
     if (dc <= CLEARING_R) return;
+    const da = Math.hypot(p.x - ARENA.x, p.z - ARENA.y);
+    if (da <= ARENA_R) return;
     const q = closestOnSeg(p.x, p.z, GATE_IN[0], GATE_IN[1], CLEARING.x, CLEARING.y, _v2);
-    const dp = Math.hypot(p.x - q.x, p.z - q.y);
+    const qx = q.x;
+    const qz = q.y;
+    const dp = Math.hypot(p.x - qx, p.z - qz);
     if (dp <= PATH_HALF) return;
+    const s = closestOnSeg(p.x, p.z, SOUTH_IN[0], SOUTH_IN[1], ARENA.x, ARENA.y, _v2);
+    const ds = Math.hypot(p.x - s.x, p.z - s.y);
+    if (ds <= PATH_HALF) return;
     // outside every walkable shape: move to the nearest edge
-    const over0 = d0 - BOUND_R;
-    const overC = dc - CLEARING_R;
-    const overP = dp - PATH_HALF;
-    if (over0 <= overC && over0 <= overP) {
+    const over = [d0 - BOUND_R, dc - CLEARING_R, da - ARENA_R, dp - PATH_HALF, ds - PATH_HALF];
+    const k = over.indexOf(Math.min(...over));
+    if (k === 0) {
       p.x *= BOUND_R / d0;
       p.z *= BOUND_R / d0;
-    } else if (overC <= overP) {
+    } else if (k === 1) {
       p.x = CLEARING.x + ((p.x - CLEARING.x) / dc) * CLEARING_R;
       p.z = CLEARING.y + ((p.z - CLEARING.y) / dc) * CLEARING_R;
+    } else if (k === 2) {
+      p.x = ARENA.x + ((p.x - ARENA.x) / da) * ARENA_R;
+      p.z = ARENA.y + ((p.z - ARENA.y) / da) * ARENA_R;
+    } else if (k === 3) {
+      p.x = qx + ((p.x - qx) / dp) * PATH_HALF;
+      p.z = qz + ((p.z - qz) / dp) * PATH_HALF;
     } else {
-      p.x = q.x + ((p.x - q.x) / dp) * PATH_HALF;
-      p.z = q.y + ((p.z - q.y) / dp) * PATH_HALF;
+      p.x = s.x + ((p.x - s.x) / ds) * PATH_HALF;
+      p.z = s.y + ((p.z - s.y) / ds) * PATH_HALF;
     }
   }
 }
