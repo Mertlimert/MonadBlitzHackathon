@@ -52,11 +52,11 @@ export const GAS_LIMITS = {
   mine: 80_000n,
   startUpgrade: 60_000n,
   settleUpgrade: 60_000n,
-  offerTrade: 80_000n,
-  acceptTrade: 70_000n,
+  offerTrade: 90_000n,
+  acceptTrade: 90_000n,
   cancelTrade: 55_000n,
-  challenge: 135_000n,
-  settleDuel: 75_000n,
+  challenge: 170_000n,
+  settleDuel: 95_000n,
   gm: 35_000n,
 } as const;
 type GasKey = keyof typeof GAS_LIMITS;
