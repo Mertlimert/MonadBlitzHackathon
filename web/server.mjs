@@ -3,6 +3,7 @@
 //   /api/state   -> api/state.js, sunucu belleğinde ~1 sn paylaşılan önbellekle
 //   /api/fund    -> api/fund.js
 //   /rpc         -> JSON-RPC vekili (api/_rpc.js): telefonlar zincire bunun üzerinden konuşur
+//   /api/odds    -> seviye bazında yazılı oran / gerçekleşen oran (UpgradeResult olaylarından)
 //   /healthz     -> "ok"
 //   /ws          -> canlı konum yayını (WebSocket)
 //
@@ -44,6 +45,9 @@ const { default: stateHandler } = await import('./api/state.js');
 const { default: fundHandler } = await import('./api/fund.js');
 const rpc = await import('./api/_rpc.js');
 const keeper = await import('./api/_keeper.js');
+const oddsStats = await import('./api/_odds.js');
+// yazılı / gerçekleşen oran sayacı: kontratın yüklendiği bloktan itibaren yavaşça geriye doldurur
+oddsStats.startOdds(local ? 0 : process.env.DEPLOY_BLOCK || deployment('monadTestnet')?.blockNumber || 0);
 
 const PORT = Number(process.env.PORT || 3000);
 const DIST = path.join(here, 'dist');
@@ -294,6 +298,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/healthz') return send(res, 200, 'ok');
     if (p === '/api/state') return await serveState(req, res);
     if (p === '/rpc') return await serveRpc(req, res);
+    if (p === '/api/odds') return send(res, 200, JSON.stringify(oddsStats.oddsSummary()), 'application/json; charset=utf-8');
     if (p === '/api/fund') {
       if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(res, 413, 'too large');
       return await fundHandler(req, res);
