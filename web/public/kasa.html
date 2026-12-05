@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demirci — kasayı doldur</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #17130f; color: #eadfc8; font: 17px/1.5 system-ui, sans-serif; }
+  main { width: min(92vw, 520px); padding: 28px; border: 1px solid #5c4a2e; border-radius: 6px; background: #211b14; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  p { margin: 8px 0; color: #c9bb9c; }
+  code { word-break: break-all; color: #f0c674; }
+  label { display: block; margin-top: 16px; }
+  input { width: 120px; padding: 10px; font-size: 18px; background: #120f0b; color: #eadfc8; border: 1px solid #5c4a2e; border-radius: 4px; }
+  button { margin-top: 18px; width: 100%; padding: 16px; font-size: 19px; font-weight: 700; color: #1a1408; background: #e0a93b; border: 0; border-radius: 4px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #durum { margin-top: 16px; min-height: 3em; white-space: pre-wrap; }
+  .iyi { color: #9bd17a; } .kotu { color: #ef8a7a; }
+  a { color: #f0c674; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Demirci kasasını doldur</h1>
+  <p>Bu sayfa, MetaMask cüzdanından oyunun kasasına Monad Testnet üzerinde test MON gönderir. Kasa bu parayla oyuncuların işlem ücretini karşılar.</p>
+  <p>Kasa adresi: <code id="kasa"></code></p>
+  <label>Miktar (MON): <input id="miktar" type="number" min="1" step="1" value="40"></label>
+  <button id="gonder">MetaMask ile gönder</button>
+  <div id="durum"></div>
+</main>
+<script>
+const KASA = '0x95Fb6DBccB866b92B5290a32c864Bd488637228A';
+const ZINCIR = '0x279f'; // 10143, Monad Testnet
+const $ = (id) => document.getElementById(id);
+$('kasa').textContent = KASA;
+const yaz = (t, sinif = '') => { $('durum').className = sinif; $('durum').innerHTML = t; };
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+// Salonun ortak interneti yüzünden ağ bazen 'rate limited' der; birkaç kez kendiliğinden yeniden dener.
+async function dene(eth, istek) {
+  for (let i = 0; ; i++) {
+    try { return await eth.request(istek); }
+    catch (e) {
+      const yogun = /rate limit|429|too many/i.test(String(e && (e.message || e)));
+      if (!yogun || i >= 8) throw e;
+      yaz('Ağ yoğun, yeniden deniyorum… (' + (i + 1) + ')');
+      await bekle(1500);
+    }
+  }
+}
+
+$('gonder').onclick = async () => {
+  const eth = window.ethereum;
+  if (!eth) return yaz('Bu tarayıcıda MetaMask bulunamadı. Sayfayı MetaMask kurulu tarayıcıda (Chrome) aç.', 'kotu');
+  $('gonder').disabled = true;
+  try {
+    yaz('MetaMask penceresini bekliyorum…');
+    const [ben] = await eth.request({ method: 'eth_requestAccounts' });
+    try {
+      await dene(eth, { method: 'wallet_switchEthereumChain', params: [{ chainId: ZINCIR }] });
+    } catch (e) {
+      if (e.code !== 4902) throw e;
+      await eth.request({ method: 'wallet_addEthereumChain', params: [{
+        chainId: ZINCIR, chainName: 'Monad Testnet',
+        nativeCurrency: { name: 'MON', symbol: 'MON', decimals: 18 },
+        rpcUrls: ['https://testnet-rpc.monad.xyz'], blockExplorerUrls: ['https://testnet.monadscan.com'],
+      }] });
+    }
+    const miktar = Math.floor(Number($('miktar').value));
+    if (!(miktar >= 1)) throw new Error('Miktar en az 1 MON olmalı.');
+    yaz(`Cüzdanın: ${ben}\n\nMetaMask'ta açılan pencerede "Onayla"ya bas.`);
+    const tx = await dene(eth, { method: 'eth_sendTransaction', params: [{
+      from: ben, to: KASA, value: '0x' + (BigInt(miktar) * 10n ** 18n).toString(16),
+    }] });
+    yaz(`Gönderildi: ${miktar} MON.\n<a target="_blank" rel="noopener" href="https://testnet.monadscan.com/tx/${tx}">İşlemi explorer'da gör</a>\n\nClaude'a "gönderdim" yazabilirsin.`, 'iyi');
+  } catch (e) {
+    yaz(e.code === 4001 ? 'İşlemi MetaMask\'ta reddettin; bir şey gönderilmedi.' : 'Olmadı: ' + (e.message || e), 'kotu');
+  }
+  $('gonder').disabled = false;
+};
+</script>
+</body>
+</html>
