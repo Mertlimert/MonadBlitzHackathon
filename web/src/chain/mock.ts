@@ -1,5 +1,5 @@
 import type { Addr, Chain, GameEvent, GmKind, PlayerView, UpgradeResult } from './types';
-import { EXPLORER, RULES } from './types';
+import { EXPLORER, RULES, ZERO_ADDR } from './types';
 
 const LS_KEY = 'demirci_mock_me_v1';
 const LATENCY = 400;
@@ -131,7 +131,8 @@ export class MockChain implements Chain {
   }
 
   private view(p: P): PlayerView {
-    return { ...p };
+    const offer = this.offers.get(p.addr.toLowerCase());
+    return { ...p, duelId: 0n, tradeTo: offer?.to ?? ZERO_ADDR, tradeCevher: offer?.cevher ?? 0 };
   }
 
   async register(name: string): Promise<void> {
@@ -181,7 +182,13 @@ export class MockChain implements Chain {
     return RULES.mineCooldownBlocks * RULES.blockMs;
   }
 
-  async mine(): Promise<{ cevher: number; tx: string }> {
+  mineWaitMs(lastMineBlock: bigint): number {
+    if (lastMineBlock === 0n) return 0;
+    const left = Number(lastMineBlock + BigInt(RULES.mineCooldownBlocks) - this.block());
+    return Math.max(0, left * RULES.blockMs);
+  }
+
+  async mine(): Promise<{ cevher: number; tx: string; block: bigint }> {
     const p = this.mine_();
     await sleep(LATENCY);
     const b = this.block();
@@ -189,11 +196,12 @@ export class MockChain implements Chain {
       throw new Error('Metin taşı henüz hazır değil (bekleme süresi)');
     }
     p.lastMineBlock = b;
-    p.cevher += 1;
+    const gained = p.level + 1; // mineYield(level) in the contract
+    p.cevher += gained;
     this.save();
     const tx = randHex(32);
-    this.emit({ type: 'mined', player: p.addr, name: p.name, cevher: 1, block: b });
-    return { cevher: 1, tx };
+    this.emit({ type: 'mined', player: p.addr, name: p.name, cevher: gained, block: b });
+    return { cevher: gained, tx, block: b };
   }
 
   private rollUpgrade(p: P): UpgradeResult {

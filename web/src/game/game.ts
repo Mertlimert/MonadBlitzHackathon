@@ -90,7 +90,8 @@ export class Game {
   private yaw = Math.PI;
   private busy = false;
   private forgeOpen = false;
-  private mineReadyAt = 0;
+  /** block of our last successful mine(): the chain cooldown is counted from it */
+  private lastMineBlock = 0n;
   private burnFx = 0;
   private heatTarget = 0;
   private camPos = new THREE.Vector3();
@@ -111,6 +112,7 @@ export class Game {
     private costs: number[],
   ) {
     this.me = me;
+    this.lastMineBlock = me.lastMineBlock;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 2, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(dpr);
@@ -307,7 +309,7 @@ export class Game {
   private async attack(): Promise<void> {
     if (this.busy || this.forgeOpen || this.ui.modalOpen) return;
     const stone = this.nearStone();
-    if (!stone || !stone.ready || performance.now() < this.mineReadyAt) {
+    if (!stone || !stone.ready || this.chain.mineWaitMs(this.lastMineBlock) > 0) {
       if (!this.player.attacking) this.player.attack();
       if (stone && stone.ready) this.ui.toast('Taş daha hazır değil, bir nefes bekle.');
       return;
@@ -327,10 +329,10 @@ export class Game {
       }
       // ... then ONE transaction
       const r = await this.chain.mine();
-      stone.crack(this.chain.mineCooldownMs());
+      this.lastMineBlock = r.block;
+      stone.crack(this.chain.mineWaitMs(r.block));
       this.fx.debris(hitPoint, 22);
       this.fx.burst(hitPoint, stone.color, 26);
-      this.mineReadyAt = performance.now() + this.chain.mineCooldownMs();
       const s = this.toScreen(this.tmp.copy(stone.pos).setY(1.9));
       if (s) this.ui.floatText(s.x, s.y, `+${r.cevher} cevher`, 'gem');
       void this.refreshMe();
@@ -423,6 +425,7 @@ export class Game {
       const p = await this.chain.getPlayer(this.chain.me());
       if (!p) return;
       this.me = p;
+      if (p.lastMineBlock > this.lastMineBlock) this.lastMineBlock = p.lastMineBlock;
       this.ui.setMe(p);
       this.playerSword.setLevel(p.level);
     } catch (e) {
@@ -438,6 +441,9 @@ export class Game {
     if (involved) {
       void this.refreshMe();
       if (e.type === 'trade') this.ui.toast('Takas zincirde tamamlandı — kılıçlar yer değiştirdi!', 'good');
+    }
+    if (e.type === 'offer' && e.to.toLowerCase() === mine) {
+      this.ui.toast(`${e.fromName} sana takas teklif etti${e.cevher ? ` (+${e.cevher} cevher)` : ''}. Karakterine dokun.`, 'good');
     }
     if (e.type === 'upgrade' && e.player.toLowerCase() !== mine) {
       const o = this.others.get(e.player.toLowerCase());
@@ -622,7 +628,7 @@ export class Game {
 
     // HUD state
     const stone = this.nearStone();
-    const cd = Math.max(0, (this.mineReadyAt - now) / this.chain.mineCooldownMs());
+    const cd = this.chain.mineWaitMs(this.lastMineBlock) / Math.max(1, this.chain.mineCooldownMs());
     this.ui.setAttack(!!stone && stone.ready, cd, this.busy);
     this.ui.setTalkVisible(!this.forgeOpen && !this.busy && !this.ui.modalOpen && this.nearSmith());
 
