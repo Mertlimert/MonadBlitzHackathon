@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createAtmosphere } from './atmosphere';
+import { createGrass } from './grass';
 import { bake, bakedModel, blobShadow, box, cloneModel, cyl, glowSprite, glowTexture, instancedModel, mat, mesh, rng } from './assets';
 
 export interface Collider {
@@ -703,6 +704,7 @@ export class World {
   private flyBase = new Float32Array(0);
   private atm: { update(dt: number, camera: THREE.Camera): void };
   private atmCam: THREE.Camera | null = null;
+  private grass: { update(t: number): void } | null = null;
   private t = 0;
 
   constructor(scene: THREE.Scene) {
@@ -1266,6 +1268,29 @@ export class World {
     const flowers = sectored('flowers', flowerMats, 4, '', undefined, false);
     if (flowers) scene.add(flowers);
 
+    // --- grass field outside the walls: swaying instanced blades (grass.ts), none on paving, paths or the arena sand
+    {
+      const big = taken.filter((t) => t[2] >= 2);
+      this.grass = createGrass(
+        scene,
+        4200,
+        (rr) => {
+          const a = rr() * Math.PI * 2;
+          const d = Math.sqrt((WALL_R + 0.6) ** 2 + rr() * (34 ** 2 - (WALL_R + 0.6) ** 2));
+          const x = Math.sin(a) * d;
+          const z = Math.cos(a) * d;
+          if (pathDist(x, z) < 1.6 || Math.hypot(x - ARENA.x, z - ARENA.y) < ARENA_R + 1.4) return null;
+          const dc = Math.hypot(x - CLEARING.x, z - CLEARING.y);
+          if (dc < CLEARING_R - 1 && rr() > 0.25) return null;
+          for (const [sx, sz] of STONE_POSITIONS) if (Math.hypot(sx - x, sz - z) < 1.6) return null;
+          for (const [tx, tz, tr] of big) if (Math.hypot(tx - x, tz - z) < tr * 0.8) return null;
+          for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.15) return null;
+          return [x, z];
+        },
+        groundHeight,
+      );
+    }
+
     // --- fireflies over the clearing and along the outside of the wall
     const N = 44;
     this.flyBase = new Float32Array(N * 3);
@@ -1319,6 +1344,7 @@ export class World {
       (this.flies.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(t * 3.1) * 0.25;
     }
     if (this.atmCam) this.atm.update(dt, this.atmCam);
+    this.grass?.update(t);
     for (const s of this.stones) s.update(dt);
   }
 
