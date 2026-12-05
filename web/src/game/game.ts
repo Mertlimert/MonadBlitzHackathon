@@ -5,7 +5,8 @@ import { RULES } from '../chain/types';
 import type { UI } from '../ui/ui';
 import { box, hashAddr } from './assets';
 import { Character, PLAYER_LOOK, SMITH_LOOK, lookFromHash } from './character';
-import { Fx } from './fx';
+import { Fx, Juice } from './fx';
+import { sfx } from './sfx';
 import { SwordView, tierColor } from './sword';
 import { INTRO_SECONDS, MetinStone, World, introPose } from './world';
 
@@ -75,6 +76,8 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(46, 1, 0.3, 300);
   private world: World;
   private fx: Fx;
+  /** camera shake + hit-stop */
+  private juice = new Juice();
   private clock = new THREE.Clock();
 
   private player: Character;
@@ -148,6 +151,10 @@ export class Game {
     this.smith.onHammerHit = () => {
       const hot = this.smith.hammering === 2;
       this.fx.sparks(this.tmp.copy(this.world.anvil).setY(this.world.anvil.y + 0.05), hot ? 16 : 4, [1, 0.72, 0.28], hot ? 1 : 0.6);
+      // forging: full clang; idle hammering: quieter the farther away we stand
+      const p = this.player.root.position;
+      const near = Math.max(0, 1 - Math.hypot(p.x - this.world.anvil.x, p.z - this.world.anvil.z) / 16);
+      sfx.play('hammer', hot ? 1 : near * near * 0.3);
     };
     this.scene.add(this.smith.root);
     const smithLabel = drawLabel(null, 'Demirci', '', '', '#ffd36a');
@@ -329,6 +336,9 @@ export class Game {
         stone.hit();
         this.fx.sparks(hitPoint, 9, stone.color, 0.9);
         this.fx.debris(hitPoint, 3);
+        sfx.play('hit');
+        this.juice.shake(0.22);
+        this.juice.hitStop(60);
         await wait(105);
       }
       // ... then ONE transaction
@@ -337,6 +347,10 @@ export class Game {
       stone.crack(this.chain.mineWaitMs(r.block));
       this.fx.debris(hitPoint, 22);
       this.fx.burst(hitPoint, stone.color, 26);
+      sfx.play('hit');
+      sfx.play('gem');
+      this.juice.shake(0.4);
+      this.juice.hitStop(70);
       const s = this.toScreen(this.tmp.copy(stone.pos).setY(1.9));
       if (s) this.ui.floatText(s.x, s.y, `+${r.cevher} cevher`, 'gem');
       void this.refreshMe();
@@ -401,13 +415,20 @@ export class Game {
       this.ui.flash('rgba(255,244,210,0.85)');
       this.fx.burst(at, col, 60);
       this.fx.sparks(at, 34, [1, 0.85, 0.5], 1.3);
+      sfx.play('success');
+      this.juice.shake(0.3);
     } else if (burned) {
       this.ui.flash('rgba(255,70,20,0.6)');
       this.burnFx = 1.3;
       this.fx.ash(at, 46);
       this.fx.sparks(at, 20, [1, 0.4, 0.1], 1.1);
+      sfx.play('burn');
+      this.juice.shake(0.85);
+      this.juice.hitStop(90);
     } else {
       this.fx.ash(at, 14);
+      sfx.play('fail');
+      this.juice.shake(0.2);
     }
     this.anvilSword.setLevel(res.to);
     this.me = { ...this.me, level: res.to, cevher: Math.max(0, this.me.cevher - (this.costs[res.from] ?? 0)) };
@@ -447,8 +468,15 @@ export class Game {
     if (involved) {
       void this.refreshMe();
       if (e.type === 'trade') this.ui.toast('Takas zincirde tamamlandı — kılıçlar yer değiştirdi!', 'good');
+      if (e.type === 'trade') sfx.play('gem');
+      if (e.type === 'duel') {
+        const won = e.winner.toLowerCase() === mine;
+        sfx.play(won ? 'duelWin' : 'duelLose');
+        this.juice.shake(won ? 0.3 : 0.5);
+      }
     }
     if (e.type === 'offer' && e.to.toLowerCase() === mine) {
+      sfx.play('click');
       this.ui.toast(`${e.fromName} sana takas teklif etti${e.cevher ? ` (+${e.cevher} cevher)` : ''}. Karakterine dokun.`, 'good');
     }
     if (e.type === 'upgrade' && e.player.toLowerCase() !== mine) {
@@ -572,7 +600,7 @@ export class Game {
 
   /** `forced` lets a test step the simulation while the tab is in the background. */
   private frame(forced?: number): void {
-    const dt = forced ?? Math.min(0.05, this.clock.getDelta());
+    const dt = this.juice.step(forced ?? Math.min(0.05, this.clock.getDelta())); // slowed during hit-stop
     const now = performance.now();
 
     // input
@@ -600,6 +628,12 @@ export class Game {
     // characters
     this.player.update(dt);
     this.playerSword.update(dt);
+    if (this.player.attacking && this.me.level >= 5 && this.playerSword.group.visible) {
+      // faint tier-coloured trail behind the swinging blade (+5 and up)
+      const col = hexToRgb(tierColor(this.me.level).color);
+      this.fx.trail(this.playerSword.group.localToWorld(this.tmp.set(0, 0, -0.85)), col);
+      this.fx.trail(this.playerSword.group.localToWorld(this.tmp.set(0, 0, -0.5)), col);
+    }
     this.smith.update(dt);
     if (!this.forgeOpen && this.nearSmith()) {
       // the smith glances at the customer
@@ -653,6 +687,7 @@ export class Game {
 
     this.intro = Math.max(0, this.intro - dt);
     this.computeCamera(1 - Math.exp(-dt * 6));
+    this.juice.apply(this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 }

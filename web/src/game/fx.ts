@@ -200,6 +200,19 @@ export class Fx {
     }
   }
 
+  /** Faint glow left behind by a high-tier sword tip while it swings. */
+  trail(at: THREE.Vector3, color: [number, number, number]): void {
+    for (let i = 0; i < 2; i++) {
+      const max = R(0.14, 0.24);
+      this.glow.add({
+        x: at.x + R(-0.03, 0.03), y: at.y + R(-0.03, 0.03), z: at.z + R(-0.03, 0.03),
+        vx: 0, vy: R(0, 0.3), vz: 0,
+        life: max, max, size: R(0.1, 0.16), grow: -0.4,
+        r: color[0], g: color[1], b: color[2], gravity: 0, drag: 0, floor: false,
+      });
+    }
+  }
+
   /** Lazy embers rising from the furnace. */
   ember(at: THREE.Vector3): void {
     const max = R(0.8, 1.6);
@@ -209,5 +222,46 @@ export class Fx {
       life: max, max, size: R(0.04, 0.08), grow: 0,
       r: 1, g: R(0.4, 0.7), b: 0.15, gravity: -0.4, drag: 0.5, floor: false,
     });
+  }
+}
+
+/**
+ * Game feel: camera shake (trauma with squared falloff) and hit-stop (a few ms of frozen animation).
+ * No allocations per frame; the camera is re-placed every frame, so the offsets never drift.
+ */
+export class Juice {
+  private trauma = 0;
+  private t = 0;
+  private stopLeft = 0;
+
+  /** amount 0..1: 0.2 a tap, 0.4 a solid hit, 0.8 a disaster */
+  shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  hitStop(ms: number): void {
+    this.stopLeft = Math.max(this.stopLeft, ms / 1000);
+  }
+
+  /** Advance with the real frame time; returns the time step the animation should use. */
+  step(dt: number): number {
+    this.t += dt;
+    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    if (this.stopLeft > 0) {
+      this.stopLeft -= dt;
+      return dt * 0.04;
+    }
+    return dt;
+  }
+
+  /** Call after the camera has been positioned and aimed for this frame. */
+  apply(camera: THREE.Camera): void {
+    if (this.trauma <= 0) return;
+    const s = this.trauma * this.trauma;
+    const t = this.t;
+    const n = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
+    camera.position.x += n(47, 71) * 0.22 * s;
+    camera.position.y += n(53, 89) * 0.16 * s;
+    camera.rotateZ(n(41, 67) * 0.035 * s);
   }
 }
