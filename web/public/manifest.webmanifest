@@ -1,0 +1,13 @@
+{
+  "name": "Demirci — oranlar kontratta",
+  "short_name": "Demirci",
+  "description": "Monad üzerinde, oranları kontratta yazılı küçük bir MMO: metin taşı kes, kılıcını +9'a bas.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0d0b09",
+  "theme_color": "#121214",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

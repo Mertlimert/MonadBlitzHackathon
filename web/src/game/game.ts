@@ -379,6 +379,8 @@ export class Game {
     }
     const left = 1150 - (performance.now() - t0);
     if (left > 0) await wait(left);
+    // the forge window slams its dice needle onto the chain's roll; the 3D result lands on impact
+    if (res) await this.ui.revealRoll(res);
     this.smith.hammering = 0;
     this.heatTarget = 0;
     if (!res) {

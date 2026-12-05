@@ -1,6 +1,8 @@
 import type { Addr, Chain, GameEvent, GmKind, PlayerView, UpgradeResult } from '../chain/types';
 import { RULES } from '../chain/types';
 import { tierColor } from '../game/sword';
+import { fsSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
+import { icon, type IconName } from './icons';
 
 // ---------------------------------------------------------------------------
 // small helpers
@@ -40,6 +42,8 @@ export const accusative = (name: string) => `${name}'${endsWithVowel(name) ? 'y'
 export const fmtBlock = (b: bigint) => b.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 export const pct = (bps: number) => `%${(bps / 100).toFixed(bps % 100 ? 1 : 0)}`;
 const errText = (e: unknown) => (e as { message?: string })?.message ?? String(e);
+const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+const lower = (a: string | undefined | null) => (a ?? '').toLowerCase();
 
 export function proofLine(r: { block: bigint; roll: number; odds: number }): string {
   return `Blok ${fmtBlock(r.block)} · zar ${r.roll} / gereken < ${r.odds}`;
@@ -57,8 +61,90 @@ export function eventText(e: GameEvent): { text: string; kind: string } | null {
       return { text: `${e.winnerName} düelloda ${accusative(e.loserName)} yendi`, kind: 'duel' };
     case 'trade':
       return { text: `${e.aName} ile ${e.bName} kılıç takas etti`, kind: 'info' };
+    case 'offer':
+      return { text: `${e.fromName}, ${e.toName} ile takas istiyor`, kind: 'info' };
     default:
       return null; // 'mined' would only spam the ticker
+  }
+}
+
+/** sword icon in an item slot, tinted with the tier colour, "+N" engraved in the corner */
+function swordSlot(level: number | null, cls = ''): HTMLElement {
+  const slot = h('div', { class: `slot ${cls}`.trim() }, icon('sword', 'slot-ico'), h('b', { class: 'slot-lv' }, level === null ? '?' : `+${level}`));
+  if (level !== null) {
+    slot.style.setProperty('--tier', tierColor(level).css);
+    slot.dataset.lv = String(level);
+  }
+  return slot;
+}
+
+/** the proof stub: each part stays on one line, parts wrap as units */
+function proofBox(...parts: string[]): HTMLElement {
+  const el = h('div', { class: 'proof' }, h('span', { class: 'proof-k' }, 'Kanıt'));
+  parts.forEach((p, i) => el.append(...(i ? [h('span', { class: 'proof-sep' }, '·')] : []), h('span', { class: 'proof-p' }, p)));
+  return el;
+}
+
+function btn(cls: string, label: string, ico?: IconName): HTMLButtonElement {
+  return h('button', { class: cls }, ico ? icon(ico) : null, h('span', null, label));
+}
+
+/**
+ * The dice bar: 0..9999, the part left of `need` wins. A needle sweeps while the chain
+ * rolls, then is slammed onto the real roll. Shared by the forge and the duel.
+ */
+class RollBar {
+  readonly el: HTMLElement;
+  private rail: HTMLElement;
+  private tag: HTMLElement;
+  private ok: HTMLElement;
+  private needLbl: HTMLElement;
+
+  constructor(need: number, okLabel: string) {
+    this.ok = h('div', { class: 'roll-ok' }, h('span', null, okLabel));
+    this.tag = h('b', { class: 'roll-tag' });
+    this.rail = h('div', { class: 'roll-rail' }, h('i', { class: 'roll-needle' }), this.tag);
+    this.needLbl = h('span', { class: 'roll-need' });
+    this.el = h(
+      'div',
+      { class: 'roll' },
+      h('div', { class: 'roll-top' }, h('span', null, 'Zar 0 – 9999'), this.needLbl),
+      h('div', { class: 'roll-bar' }, this.ok, h('div', { class: 'roll-bad' }), this.rail),
+    );
+    this.setNeed(need);
+  }
+
+  setNeed(need: number): void {
+    this.ok.style.width = `${Math.max(0, Math.min(100, need / 100))}%`;
+    this.needLbl.textContent = `tutar: zar < ${need}`;
+    this.el.classList.toggle('full', need >= 10000);
+  }
+
+  reset(): void {
+    this.el.classList.remove('rolling', 'landed', 'won', 'lost');
+    this.rail.style.transition = '';
+    this.rail.style.transform = '';
+    this.tag.textContent = '';
+  }
+
+  spin(): void {
+    this.reset();
+    this.el.classList.add('rolling');
+  }
+
+  /** stop the sweep where it is and slide to `roll`; resolves on impact */
+  async land(roll: number, won: boolean, ms = 760): Promise<void> {
+    const w = this.rail.getBoundingClientRect().width || 1;
+    const m = new DOMMatrixReadOnly(getComputedStyle(this.rail).transform === 'none' ? undefined : getComputedStyle(this.rail).transform);
+    this.el.classList.remove('rolling');
+    this.rail.style.transition = 'none';
+    this.rail.style.transform = `translateX(${(m.m41 / w) * 100}%)`;
+    void this.rail.offsetWidth;
+    this.rail.style.transition = `transform ${ms}ms cubic-bezier(.12,.75,.25,1)`;
+    this.rail.style.transform = `translateX(${roll / 100}%)`;
+    await wait(ms);
+    this.tag.textContent = String(roll);
+    this.el.classList.add('landed', won ? 'won' : 'lost');
   }
 }
 
@@ -79,6 +165,7 @@ export class UI {
 
   private hudName!: HTMLElement;
   private hudLevel!: HTMLElement;
+  private hudPips!: HTMLElement;
   private hudCevher!: HTMLElement;
   private ticker!: HTMLElement;
   private tickerQueue: Array<{ text: string; kind: string }> = [];
@@ -92,41 +179,81 @@ export class UI {
   private modal: HTMLElement | null = null;
   private modalClose: (() => void) | null = null;
   private me: PlayerView | null = null;
+  private fsButtons: HTMLButtonElement[] = [];
+  /** set while the forge is open: animates the roll bar onto the chain's roll */
+  private forgeReveal: ((r: UpgradeResult) => Promise<void>) | null = null;
 
   constructor(
     private chain: Chain,
     private mock: boolean,
   ) {
     this.root = document.getElementById('ui')!;
-    this.joyZone = h('div', { class: 'joy-zone' }, h('div', { class: 'joy-hint' }));
+    this.joyZone = h('div', { class: 'joy-zone' }, h('div', { class: 'joy-hint' }, h('i'), h('i'), h('i'), h('i')));
     this.root.append(this.joyZone);
     this.buildHud();
+    onFullscreenChange((on) => this.syncFs(on));
   }
 
   get modalOpen(): boolean {
     return !!this.modal;
   }
 
+  // ---- fullscreen -----------------------------------------------------------
+
+  private fsButton(cls: string, withLabel: boolean): HTMLButtonElement | null {
+    if (!fsSupported()) return null;
+    const b = h('button', { class: cls, 'aria-label': 'Tam ekran' });
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void toggleFullscreen();
+    });
+    b.dataset.label = withLabel ? '1' : '';
+    this.fsButtons.push(b);
+    this.paintFs(b, isFullscreen());
+    return b;
+  }
+
+  private paintFs(b: HTMLButtonElement, on: boolean): void {
+    const label = b.dataset.label ? (on ? 'Tam ekrandan çık' : 'Tam ekran oyna') : on ? 'Küçült' : 'Tam ekran';
+    kids(b, icon(on ? 'fsOff' : 'fsOn'), h('span', null, label));
+    b.classList.toggle('on', on);
+  }
+
+  private syncFs(on: boolean): void {
+    this.fsButtons = this.fsButtons.filter((b) => b.isConnected);
+    for (const b of this.fsButtons) this.paintFs(b, on);
+  }
+
   // ---- HUD ----------------------------------------------------------------
 
   private buildHud(): void {
     this.hudName = h('span', { class: 'hud-name' }, '—');
-    this.hudLevel = h('span', { class: 'hud-level' }, '+0');
-    this.hudCevher = h('span', { class: 'hud-cevher' }, '0');
+    this.hudLevel = h('b', { class: 'hud-lv' }, '+0');
+    this.hudPips = h('div', { class: 'hud-pips', 'aria-label': 'Kılıç seviyesi' });
+    for (let i = 1; i <= RULES.maxLevel; i++) this.hudPips.append(h('i', i >= RULES.burnFromLevel + 1 ? { class: 'risk' } : null));
+    this.hudCevher = h('b', { class: 'hud-cevher' }, '0');
     const hud = h(
       'div',
-      { class: 'hud ui-block hidden', id: 'hud' },
-      h('div', { class: 'hud-row' }, this.hudName, this.hudLevel),
-      h('div', { class: 'hud-row small' }, h('i', { class: 'gem' }), this.hudCevher, h('span', { class: 'muted' }, ' cevher'), this.mock ? h('span', { class: 'badge' }, 'DEMO') : null),
+      { class: 'hud plate hidden', id: 'hud' },
+      h('div', { class: 'hud-crest' }, icon('sword', 'crest-ico'), this.hudLevel),
+      h(
+        'div',
+        { class: 'hud-info' },
+        h('div', { class: 'hud-row' }, this.hudName, this.mock ? h('span', { class: 'badge' }, 'DEMO') : null),
+        this.hudPips,
+        h('div', { class: 'hud-row hud-purse' }, icon('gem', 'gem-ico'), this.hudCevher, h('span', { class: 'muted' }, 'cevher')),
+      ),
     );
     this.ticker = h('div', { class: 'ticker' });
-    const rank = h('button', { class: 'btn-rank ui-block hidden', id: 'btn-rank' }, 'Sıralama');
-    rank.onclick = () => void this.openLeaderboard();
 
-    this.btnAttack = h('button', { class: 'btn-attack ui-block hidden', id: 'btn-attack' }, h('span', null, 'Kes'));
-    this.btnTalk = h('button', { class: 'btn-talk ui-block hidden', id: 'btn-talk' }, 'Konuş');
-    const press = (btn: HTMLElement, fn: () => void) =>
-      btn.addEventListener('pointerdown', (e) => {
+    const rank = btn('menu-btn', 'Sıralama', 'rank');
+    rank.onclick = () => void this.openLeaderboard();
+    const menu = h('div', { class: 'hud-menu hidden', id: 'hud-menu' }, rank, this.fsButton('menu-btn', false));
+
+    this.btnAttack = h('button', { class: 'btn-attack hidden', id: 'btn-attack', 'aria-label': 'Kes' }, h('span', { class: 'atk-face' }, icon('sword', 'atk-ico'), h('b', null, 'Kes')));
+    this.btnTalk = h('button', { class: 'btn-talk hidden', id: 'btn-talk' }, icon('anvil'), h('span', null, 'Konuş'));
+    const press = (b: HTMLElement, fn: () => void) =>
+      b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         fn();
@@ -137,18 +264,20 @@ export class UI {
     this.floaters = h('div', { class: 'floaters' });
     this.toasts = h('div', { class: 'toasts' });
     this.flashEl = h('div', { class: 'flash' });
-    this.root.append(hud, this.ticker, rank, this.btnAttack, this.btnTalk, this.floaters, this.toasts, this.flashEl);
+    this.root.append(hud, this.ticker, menu, this.btnAttack, this.btnTalk, this.floaters, this.toasts, this.flashEl);
   }
 
   showGameHud(): void {
-    for (const id of ['hud', 'btn-rank', 'btn-attack']) document.getElementById(id)?.classList.remove('hidden');
+    for (const id of ['hud', 'hud-menu', 'btn-attack']) document.getElementById(id)?.classList.remove('hidden');
   }
 
   setMe(p: PlayerView): void {
     this.me = p;
     this.hudName.textContent = p.name;
     this.hudLevel.textContent = `+${p.level}`;
-    this.hudLevel.style.color = tierColor(p.level).css;
+    const tier = tierColor(p.level).css;
+    this.root.style.setProperty('--my-tier', tier);
+    this.hudPips.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < p.level));
     if (this.hudCevher.textContent !== String(p.cevher)) {
       this.hudCevher.textContent = String(p.cevher);
       this.hudCevher.classList.remove('bump');
@@ -185,7 +314,7 @@ export class UI {
       return;
     }
     this.tickerBusy = true;
-    const el = h('div', { class: `ticker-item ${item.kind}` }, h('span', { class: 'ticker-tag' }, 'DUYURU'), item.text);
+    const el = h('div', { class: `ticker-item ${item.kind}` }, h('span', { class: 'ticker-tag' }, 'Duyuru'), h('span', { class: 'ticker-text' }, item.text));
     this.ticker.replaceChildren(el);
     const hold = this.tickerQueue.length > 2 ? 1500 : 2600;
     window.setTimeout(() => {
@@ -205,10 +334,11 @@ export class UI {
   }
 
   toast(text: string, kind = ''): void {
-    const el = h('div', { class: `toast ${kind}` }, text);
+    const el = h('div', { class: `toast ${kind}` }, h('span', { class: 'toast-mark' }), h('span', null, text));
     this.toasts.append(el);
-    window.setTimeout(() => el.classList.add('out'), 2600);
-    window.setTimeout(() => el.remove(), 3000);
+    while (this.toasts.childElementCount > 3) this.toasts.firstElementChild?.remove();
+    window.setTimeout(() => el.classList.add('out'), 2800);
+    window.setTimeout(() => el.remove(), 3200);
   }
 
   flash(color: string): void {
@@ -220,9 +350,13 @@ export class UI {
 
   // ---- loading + name -------------------------------------------------------
 
+  private brand(): HTMLElement {
+    return h('div', { class: 'brand' }, h('div', { class: 'brand-emblem' }, icon('anvil', 'emblem-anvil'), icon('hammer', 'emblem-hammer')), h('div', { class: 'logo' }, 'Demirci'), h('div', { class: 'logo-rule' }, h('span', null, 'oranlar kontratta')));
+  }
+
   showLoading(text: string): void {
     if (!this.loading) {
-      this.loading = h('div', { class: 'loading ui-block' }, h('div', { class: 'logo' }, 'DEMİRCİ'), h('div', { class: 'logo-sub' }, 'Oranlar kontratta. GM bile değiştiremez.'), h('div', { class: 'spinner' }), h('div', { class: 'loading-text' }));
+      this.loading = h('div', { class: 'loading screen' }, this.brand(), h('div', { class: 'loading-bar' }, h('i')), h('div', { class: 'loading-text' }));
       this.root.append(this.loading);
     }
     this.loading.querySelector('.loading-text')!.textContent = text;
@@ -235,30 +369,32 @@ export class UI {
 
   askName(register: (name: string) => Promise<void>): Promise<string> {
     return new Promise((resolve) => {
-      const input = h('input', { class: 'name-input', type: 'text', maxlength: '12', placeholder: 'Karakter adın', autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false' });
-      const btn = h('button', { class: 'btn-primary' }, 'Köye gir');
+      const input = h('input', { class: 'name-input', type: 'text', maxlength: '12', placeholder: 'Karakter adın', autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go' });
+      const go = h('button', { class: 'btn-main' }, h('span', null, 'Köye gir'));
       const err = h('div', { class: 'form-error' });
       const card = h(
         'div',
         { class: 'name-card' },
-        h('div', { class: 'logo' }, 'DEMİRCİ'),
-        h('div', { class: 'logo-sub' }, 'Eski MMO’larda GM’e güvenmek zorundaydın. Burada kurallar Monad’daki kontratta: oranlar sabit, zar zincirde.'),
+        this.brand(),
+        h('p', { class: 'name-sub' }, 'Eski MMO’larda GM’e güvenmek zorundaydın. Burada kurallar Monad’daki kontratta: oranlar sabit, zar zincirde.'),
+        h('label', { class: 'name-label' }, 'Karakterinin adı'),
         input,
-        btn,
+        go,
         err,
+        this.fsButton('btn-ghost fs-wide', true),
         h('div', { class: 'fine' }, 'Cüzdan kurmana gerek yok — tarayıcında geçici bir anahtar oluşturulur.'),
       );
-      const wrap = h('div', { class: 'name-screen ui-block' }, card);
+      const wrap = h('div', { class: 'name-screen screen' }, card);
       this.root.append(wrap);
       window.setTimeout(() => input.focus(), 50);
-      const go = async () => {
+      const submit = async () => {
         const name = input.value.trim();
         if (name.length < 2) {
           err.textContent = 'En az 2 harf yaz.';
           return;
         }
-        btn.disabled = true;
-        btn.textContent = 'Zincire yazılıyor…';
+        go.disabled = true;
+        kids(go, h('span', null, 'Zincire yazılıyor…'));
         err.textContent = '';
         try {
           await register(name);
@@ -266,14 +402,14 @@ export class UI {
           resolve(name);
         } catch (e) {
           err.textContent = errText(e);
-          btn.disabled = false;
-          btn.textContent = 'Köye gir';
+          go.disabled = false;
+          kids(go, h('span', null, 'Köye gir'));
         }
       };
-      btn.onclick = () => void go();
+      go.onclick = () => void submit();
       input.onkeydown = (e) => {
         e.stopPropagation();
-        if (e.key === 'Enter') void go();
+        if (e.key === 'Enter') void submit();
       };
     });
   }
@@ -284,18 +420,19 @@ export class UI {
     if (!this.modal) return;
     this.modal.remove();
     this.modal = null;
+    this.forgeReveal = null;
     this.root.classList.remove('dialog');
     const cb = this.modalClose;
     this.modalClose = null;
     cb?.();
   }
 
-  private openModal(cls: string, title: string, body: HTMLElement, onClose?: () => void, dismissable = true): HTMLElement {
+  private openModal(cls: string, title: string | Node, body: HTMLElement, onClose?: () => void, dismissable = true): HTMLElement {
     this.closeModal();
-    const close = h('button', { class: 'modal-x', 'aria-label': 'Kapat' }, '×');
+    const close = h('button', { class: 'modal-x', 'aria-label': 'Kapat' }, icon('close'));
     close.onclick = () => this.closeModal();
     const panel = h('div', { class: `panel ${cls}` }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, title), close), body);
-    const wrap = h('div', { class: `modal ui-block ${cls}-wrap` }, panel);
+    const wrap = h('div', { class: `modal ${cls}-wrap` }, panel);
     if (dismissable)
       wrap.addEventListener('pointerdown', (e) => {
         if (e.target === wrap) this.closeModal();
@@ -309,17 +446,34 @@ export class UI {
 
   private txLink(tx: string | undefined): HTMLElement | null {
     if (!tx) return null;
-    const a = h('a', { class: 'tx-link', href: this.chain.explorerTx(tx), target: '_blank', rel: 'noopener' }, 'İşlemi explorer’da gör ↗');
+    const a = h('a', { class: 'tx-link', href: this.chain.explorerTx(tx), target: '_blank', rel: 'noopener' }, icon('chain'), 'İşlemi explorer’da gör');
     return h('div', { class: 'tx-row' }, a, this.mock ? h('span', { class: 'muted' }, ' (simülasyon)') : null);
   }
 
   // ---- forge ---------------------------------------------------------------
 
+  /** called by the game when the chain has rolled: slams the needle before the 3D result fx */
+  async revealRoll(r: UpgradeResult): Promise<void> {
+    if (this.forgeReveal) await this.forgeReveal(r);
+  }
+
   openForge(me: PlayerView, odds: number[], costs: number[], hooks: ForgeHooks): void {
-    const body = h('div', { class: 'forge-body' });
     let current = me;
     let busy = false;
     let last: UpgradeResult | null = null;
+
+    // persistent pieces (the roll bar must survive re-renders while it animates)
+    const roll = new RollBar(odds[me.level] ?? 0, 'tutar');
+    const slots = h('div', { class: 'forge-slots' });
+    const facts = h('div', { class: 'forge-facts' });
+    const resultBox = h('div', { class: 'forge-result-box' });
+    const go = h('button', { class: 'btn-forge' });
+    const hint = h('div', { class: 'hint' });
+    const grid = h('div', { class: 'odds-grid' });
+
+    this.forgeReveal = async (r) => {
+      await roll.land(r.roll, r.success);
+    };
 
     const render = () => {
       const lvl = current.level;
@@ -329,109 +483,188 @@ export class UI {
       const burns = lvl >= RULES.burnFromLevel;
       const can = !max && current.cevher >= cost;
 
-      const grid = h('div', { class: 'odds-grid' });
-      for (let i = 0; i < odds.length; i++) {
-        grid.append(
-          h(
-            'div',
-            { class: `odds-cell${i === lvl ? ' cur' : ''}${i >= RULES.burnFromLevel ? ' burn' : ''}` },
-            h('b', null, `+${i + 1}`),
-            h('span', null, pct(odds[i])),
-            h('small', null, `${costs[i]}◆`),
-          ),
-        );
-      }
+      kids(
+        slots,
+        swordSlot(lvl, 'from'),
+        h('div', { class: 'forge-odds' }, h('small', null, 'başarı şansı'), h('b', { class: 'chance' }, max ? '—' : pct(chance)), h('i', { class: 'forge-arrow' })),
+        max ? h('div', { class: 'slot to max' }, h('b', null, 'MAX')) : swordSlot(lvl + 1, 'to'),
+      );
 
-      const btn = h('button', { class: 'btn-forge' }, max ? 'Efsane kılıç!' : 'Bas!');
-      btn.disabled = !can || busy;
-      btn.onclick = async () => {
-        if (busy) return;
-        busy = true;
-        last = null;
-        btn.disabled = true;
-        btn.textContent = 'Dövülüyor…';
-        btn.classList.add('working');
-        try {
-          last = await hooks.upgrade();
-          const fresh = await this.chain.getPlayer(this.chain.me());
-          if (fresh) current = fresh;
-        } catch (e) {
-          this.toast(errText(e), 'bad');
-        }
-        busy = false;
-        render();
-      };
+      kids(
+        facts,
+        h('div', { class: `fact${can || max ? '' : ' lack'}` }, icon('gem', 'gem-ico'), h('span', null, max ? 'Bedel yok' : `Bedel ${cost} cevher`), h('small', null, `sende ${current.cevher}`)),
+        h(
+          'div',
+          { class: `fact risk${burns && !max ? ' burns' : ''}` },
+          icon(burns && !max ? 'flame' : 'anvil'),
+          h('span', null, max ? 'Daha ötesi yok' : burns ? 'Tutmazsa kılıç YANAR, +0’a döner' : `Tutmazsa kılıç +${lvl}’de kalır`),
+        ),
+      );
 
-      let result: HTMLElement | null = null;
+      // after a roll the bar keeps showing that roll's rule until the next press
+      if (!busy && !last) roll.setNeed(max ? 0 : chance);
+
       if (last) {
         const r = last;
         const burned = !r.success && r.to === 0 && r.from >= RULES.burnFromLevel;
-        result = h(
-          'div',
-          { class: `forge-result ${r.success ? 'ok' : burned ? 'burn' : 'fail'}` },
-          h('div', { class: 'forge-result-title' }, r.success ? `+${r.to} oldu!` : burned ? 'YANDI!' : 'Tutmadı!'),
-          h('div', { class: 'forge-result-sub' }, r.success ? 'Demirci gülümsüyor: “Eline sağlık.”' : burned ? `Kılıcın kül oldu, +0’a döndü.` : `Kılıç +${r.to}’de kaldı, cevher gitti.`),
-          h('div', { class: 'proof' }, proofLine(r)),
-          this.txLink(r.tx),
+        const kind = r.success ? 'ok' : burned ? 'burn' : 'fail';
+        kids(
+          resultBox,
+          h(
+            'div',
+            { class: `forge-result ${kind}` },
+            h('div', { class: 'forge-stamp' }, r.success ? `+${r.to} oldu!` : burned ? 'Yandı!' : 'Tutmadı!'),
+            h('div', { class: 'forge-result-sub' }, r.success ? 'Demirci gülümsüyor: “Eline sağlık.”' : burned ? 'Kılıcın kül oldu, +0’a döndü.' : `Kılıç +${r.to}’de kaldı, cevher gitti.`),
+            proofBox(`Blok ${fmtBlock(r.block)}`, `zar ${r.roll} / gereken < ${r.odds}`),
+            this.txLink(r.tx),
+          ),
+        );
+      } else resultBox.replaceChildren();
+
+      kids(go, h('span', null, busy ? 'Dövülüyor…' : max ? 'Efsane kılıç!' : last ? 'Tekrar bas!' : 'Bas!'));
+      go.disabled = !can || busy;
+      go.classList.toggle('working', busy);
+      hint.textContent = !can && !max && !busy ? 'Cevher yetmiyor — metin taşı kes.' : '';
+
+      grid.replaceChildren();
+      for (let i = 0; i < odds.length; i++) {
+        const burnCell = i >= RULES.burnFromLevel;
+        grid.append(
+          h(
+            'div',
+            { class: `odds-cell${i === lvl ? ' cur' : ''}${burnCell ? ' burn' : ''}` },
+            h('b', null, `+${i + 1}`),
+            h('span', { class: 'odds-pct' }, pct(odds[i])),
+            h('small', null, `${costs[i]}`, icon('gem', 'gem-ico')),
+            burnCell ? icon('flame', 'cell-flame') : null,
+          ),
         );
       }
-
-      const tierNow = tierColor(lvl).css;
-      const tierNext = tierColor(Math.min(lvl + 1, 9)).css;
-      const lvA = h('span', { class: 'lv' }, `+${lvl}`);
-      lvA.style.color = tierNow;
-      const lvB = h('span', { class: 'lv' }, max ? 'MAX' : `+${lvl + 1}`);
-      lvB.style.color = tierNext;
-
-      kids(body, 
-        h('div', { class: 'forge-quote' }, '“Örse koy evlat. Zarı ben atmam, zincir atar.”'),
-        h('div', { class: 'forge-main' }, h('div', { class: 'forge-levels' }, lvA, h('span', { class: 'arrow' }, '→'), lvB), h(
-          'div',
-          { class: 'forge-stats' },
-          h('div', null, h('span', { class: 'muted' }, 'Başarı şansı '), h('b', { class: 'chance' }, max ? '—' : pct(chance))),
-          h('div', null, h('span', { class: 'muted' }, 'Bedel '), h('b', { class: can || max ? '' : 'lack' }, max ? '—' : `${cost} cevher`), h('span', { class: 'muted' }, ` (sende ${current.cevher})`)),
-          h('div', { class: burns && !max ? 'warn' : 'muted' }, max ? 'Daha ötesi yok.' : burns ? 'Tutmazsa: kılıç YANAR, +0’a döner' : `Tutmazsa: kılıç +${lvl}’de kalır`),
-        )),
-        result,
-        btn,
-        !can && !max ? h('div', { class: 'hint' }, 'Cevher yetmiyor — metin taşı kes.') : null,
-        h('div', { class: 'odds-title' }, 'Oranlar kontratta yazılı, kimse değiştiremez'),
-        grid,
-        h('div', { class: 'odds-legend' }, h('i', { class: 'dot burn' }), 'kırmızı: tutmazsa kılıç yanar (+0)'),
-      );
     };
+
+    go.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      last = null;
+      roll.setNeed(odds[current.level] ?? 0);
+      roll.spin();
+      render();
+      try {
+        last = await hooks.upgrade();
+        const fresh = await this.chain.getPlayer(this.chain.me());
+        if (fresh) current = fresh;
+        else current = { ...current, level: last.to };
+      } catch (e) {
+        roll.reset();
+        this.toast(errText(e), 'bad');
+      }
+      busy = false;
+      render();
+      if (last) {
+        const panel = resultBox.closest('.panel');
+        panel?.classList.remove('shake', 'glow-ok');
+        void (panel as HTMLElement | null)?.offsetWidth;
+        const burned = !last.success && last.to === 0 && last.from >= RULES.burnFromLevel;
+        panel?.classList.add(last.success ? 'glow-ok' : burned ? 'shake' : 'nudge');
+        resultBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    };
+
     render();
-    this.openModal('forge', 'Demirci', body, () => hooks.closed(), false);
+    const body = h(
+      'div',
+      { class: 'forge-body' },
+      // portrait: one column (wrappers are display:contents); landscape: controls | result + odds
+      h('div', { class: 'forge-main' }, h('div', { class: 'forge-quote' }, '“Örse koy evlat. Zarı ben atmam, zincir atar.”'), slots, facts, roll.el, go, hint),
+      h(
+        'div',
+        { class: 'forge-side' },
+        resultBox,
+        h(
+        'div',
+        { class: 'ferman' },
+        h('div', { class: 'ferman-title' }, 'Oranlar kontratta yazılı, kimse değiştiremez'),
+        grid,
+        h('div', { class: 'ferman-foot' }, icon('flame', 'leg-flame'), 'kırmızı: tutmazsa kılıç yanar (+0)'),
+        h('div', { class: 'ferman-seal', 'aria-hidden': 'true' }, icon('seal', 'seal-ico'), icon('anvil', 'seal-mark')),
+        ),
+      ),
+    );
+    this.openModal('forge', h('span', { class: 'title-ico' }, icon('anvil'), 'Demirci'), body, () => hooks.closed(), false);
   }
 
   // ---- player card ----------------------------------------------------------
 
   openPlayerCard(p: PlayerView, afterAction: () => void): void {
     const me = this.me;
-    const body = h('div', { class: 'card-body' });
     const out = h('div', { class: 'card-out' });
-    const lv = h('span', { class: 'lv big' }, `+${p.level}`);
-    lv.style.color = tierColor(p.level).css;
 
-    const duel = h('button', { class: 'btn-primary' }, 'Düello');
-    const trade = h('button', { class: 'btn-secondary' }, 'Takas teklif et');
-    const accept = h('button', { class: 'btn-link' }, 'Bana teklif ettiyse kabul et');
+    const duel = btn('btn-main', 'Düello', 'duel');
+    const trade = btn('btn-plate', 'Takas teklif et', 'trade');
+    const accept = btn('btn-main', 'Takası kabul et', 'check');
     const cancel = h('button', { class: 'btn-link' }, 'Teklifimi geri çek');
     const setBusy = (b: boolean) => [duel, trade, accept, cancel].forEach((x) => (x.disabled = b));
 
+    // open trade offers, read from the chain: theirs to me, and mine to them.
+    // tradeTo / tradeCevher may be missing on older chain builds: read defensively.
+    const offers = h('div', { class: 'card-offers' });
+    let them = p;
+    let mine = me;
+    const renderOffers = () => {
+      const meKey = lower(this.chain.me());
+      const theirTo = lower((them as Partial<PlayerView>).tradeTo);
+      const myTo = lower((mine as Partial<PlayerView> | null)?.tradeTo);
+      const incoming = !!theirTo && theirTo === meKey;
+      const outgoing = !!myTo && myTo === lower(them.addr);
+      const extra = Number((them as Partial<PlayerView>).tradeCevher ?? 0);
+      const myExtra = Number((mine as Partial<PlayerView> | null)?.tradeCevher ?? 0);
+      kids(
+        offers,
+        incoming
+          ? h(
+              'div',
+              { class: 'offer-in' },
+              h('div', { class: 'offer-head' }, icon('trade'), h('b', null, `${them.name} sana kılıç takası teklif ediyor`)),
+              h('div', { class: 'offer-swap' }, swordSlot(them.level, 'mini'), h('span', { class: 'offer-arrows' }, '⇄'), swordSlot(mine?.level ?? 0, 'mini'), extra ? h('span', { class: 'offer-plus' }, '+', h('b', null, String(extra)), icon('gem', 'gem-ico')) : null),
+              h('div', { class: 'small' }, `Onun +${them.level} kılıcı sana, senin +${mine?.level ?? 0} kılıcın ona${extra ? `; üstüne ${extra} cevher veriyor` : ''}. Tek işlemde olur, dolandırılamazsın.`),
+              accept,
+            )
+          : null,
+        outgoing ? h('div', { class: 'offer-out' }, h('span', { class: 'muted small' }, `Açık teklifin: kılıçlar${myExtra ? ` + ${myExtra} cevher` : ''}`), cancel) : null,
+      );
+    };
+    const reloadOffers = async () => {
+      try {
+        const [t, m] = await Promise.all([this.chain.getPlayer(p.addr), this.chain.getPlayer(this.chain.me())]);
+        if (t) them = t;
+        if (m) mine = m;
+        renderOffers();
+      } catch (e) {
+        console.warn(e);
+      }
+    };
+    renderOffers();
+    void reloadOffers();
+
     const myW = ((me?.level ?? 0) + 1) ** 2;
     const opW = (p.level + 1) ** 2;
+    const need = Math.floor((myW * 10000) / (myW + opW));
     const winPct = Math.round((myW * 100) / (myW + opW));
 
     duel.onclick = async () => {
       setBusy(true);
-      kids(out, h('div', { class: 'muted' }, 'Kılıçlar çekildi… zar zincirde atılıyor.'));
+      const bar = new RollBar(need, 'kazanırsın');
+      bar.spin();
+      kids(out, h('div', { class: 'muted center' }, 'Kılıçlar çekildi… zar zincirde atılıyor.'), bar.el);
       try {
         const r = await this.chain.challenge(p.addr);
+        await bar.land(r.roll, r.won, 600);
         this.flash(r.won ? 'rgba(255,220,120,.55)' : 'rgba(200,30,20,.45)');
-        kids(out, 
-          h('div', { class: `duel-result ${r.won ? 'ok' : 'burn'}` }, r.won ? 'KAZANDIN!' : 'Kaybettin…'),
-          h('div', { class: 'proof' }, `zar ${r.roll} · senin ağırlığın ${myW}, rakibin ${opW}`),
+        kids(
+          out,
+          bar.el,
+          h('div', { class: `duel-result ${r.won ? 'ok' : 'burn'}` }, r.won ? 'Kazandın!' : 'Kaybettin…'),
+          proofBox(`zar ${r.roll} / gereken < ${need}`, `ağırlık ${myW} : ${opW}`),
           this.txLink(r.tx),
         );
         afterAction();
@@ -444,9 +677,9 @@ export class UI {
     trade.onclick = () => {
       let n = Math.min(1, me?.cevher ?? 0);
       const val = h('b', null, String(n));
-      const minus = h('button', { class: 'step' }, '−');
-      const plus = h('button', { class: 'step' }, '+');
-      const send = h('button', { class: 'btn-primary' }, 'Teklifi gönder');
+      const minus = h('button', { class: 'step', 'aria-label': 'Azalt' }, '−');
+      const plus = h('button', { class: 'step', 'aria-label': 'Arttır' }, '+');
+      const send = btn('btn-main', 'Teklifi gönder', 'trade');
       const upd = () => (val.textContent = String(n));
       minus.onclick = () => {
         n = Math.max(0, n - 1);
@@ -461,23 +694,24 @@ export class UI {
         try {
           await this.chain.offerTrade(p.addr, n);
           kids(out, h('div', { class: 'ok-text' }, `Teklif zincirde: ${n} cevher + kılıcın (+${me?.level ?? 0}) ⇄ onun kılıcı (+${p.level}). Kabul ederse takas tek işlemde olur — dolandırmak imkânsız.`));
-          this.toast('Takas teklifi gönderildi');
+          this.toast('Takas teklifi gönderildi', 'good');
+          afterAction();
+          void reloadOffers();
         } catch (e) {
+          send.disabled = false;
           kids(out, h('div', { class: 'form-error' }, errText(e)));
         }
       };
-      kids(out, 
-        h('div', { class: 'trade-row' }, h('span', null, `Kılıçlar takas edilir. Üstüne vereceğin cevher:`), h('div', { class: 'stepper' }, minus, val, plus)),
-        send,
-      );
+      kids(out, h('div', { class: 'trade-row' }, h('span', null, 'Kılıçlar takas edilir. Üstüne vereceğin cevher:'), h('div', { class: 'stepper' }, minus, val, icon('gem', 'gem-ico'), plus)), send);
     };
 
     accept.onclick = async () => {
       setBusy(true);
       try {
         await this.chain.acceptTrade(p.addr);
-        kids(out, h('div', { class: 'ok-text' }, 'Takas tamamlandı!'));
+        kids(out, h('div', { class: 'ok-text' }, 'Takas tamamlandı! Kılıçlar tek işlemde yer değiştirdi.'));
         afterAction();
+        void reloadOffers();
       } catch (e) {
         kids(out, h('div', { class: 'form-error' }, errText(e)));
       }
@@ -488,17 +722,26 @@ export class UI {
       try {
         await this.chain.cancelTrade();
         kids(out, h('div', { class: 'muted' }, 'Teklifin geri çekildi.'));
+        afterAction();
+        void reloadOffers();
       } catch (e) {
         kids(out, h('div', { class: 'form-error' }, errText(e)));
       }
       setBusy(false);
     };
 
-    body.append(
-      h('div', { class: 'card-top' }, lv, h('div', null, h('div', { class: 'card-stats' }, `${p.wins} galibiyet · ${p.losses} mağlubiyet`), h('div', { class: 'muted small' }, `${p.burns} kez yaktı · en iyi +${p.best} · ${p.cevher} cevher`), h('div', { class: 'muted small' }, `Düelloda şansın: %${winPct}`))),
+    const stat = (k: string, v: string) => h('div', { class: 'stat' }, h('span', null, k), h('b', null, v));
+    const odds = h('div', { class: 'duel-odds' }, h('div', { class: 'duel-odds-top' }, h('span', null, 'Düelloda şansın'), h('b', null, `%${winPct}`)), h('div', { class: 'duel-meter' }, h('i')));
+    (odds.querySelector('.duel-meter i') as HTMLElement).style.width = `${winPct}%`;
+
+    const body = h(
+      'div',
+      { class: 'card-body' },
+      h('div', { class: 'card-top' }, swordSlot(p.level, 'big'), h('div', { class: 'stats' }, stat('Galibiyet', String(p.wins)), stat('Mağlubiyet', String(p.losses)), stat('Yaktığı', String(p.burns)), stat('En iyi', `+${p.best}`), stat('Cevher', String(p.cevher)))),
+      odds,
+      offers,
       h('div', { class: 'card-actions' }, duel, trade),
       out,
-      h('div', { class: 'card-links' }, accept, cancel),
     );
     this.openModal('card', p.name, body);
   }
@@ -506,18 +749,18 @@ export class UI {
   // ---- leaderboard ----------------------------------------------------------
 
   async openLeaderboard(): Promise<void> {
-    const body = h('div', { class: 'rank-body' }, h('div', { class: 'muted' }, 'Zincirden okunuyor…'));
-    this.openModal('rank', 'Sıralama', body);
+    const body = h('div', { class: 'rank-body' }, h('div', { class: 'muted center' }, 'Zincirden okunuyor…'));
+    this.openModal('rank', h('span', { class: 'title-ico' }, icon('rank'), 'Sıralama'), body);
     try {
       const players = await this.chain.getPlayers();
       players.sort((a, b) => b.level - a.level || b.wins - a.wins || a.losses - b.losses);
-      const mine = this.chain.me().toLowerCase();
+      const mine = lower(this.chain.me());
       const rows = players.slice(0, 30).map((p, i) => {
         const lv = h('b', { class: 'lv' }, `+${p.level}`);
         lv.style.color = tierColor(p.level).css;
-        return h('div', { class: `rank-row${p.addr.toLowerCase() === mine ? ' me' : ''}` }, h('span', { class: 'rank-no' }, String(i + 1)), h('span', { class: 'rank-name' }, p.name), lv, h('span', { class: 'rank-wl' }, `${p.wins}G ${p.losses}M`));
+        return h('div', { class: `rank-row${lower(p.addr) === mine ? ' me' : ''}${i < 3 ? ` top top${i + 1}` : ''}` }, h('span', { class: 'rank-no' }, String(i + 1)), h('span', { class: 'rank-name' }, p.name), lv, h('span', { class: 'rank-wl' }, `${p.wins}G ${p.losses}M`));
       });
-      kids(body, h('div', { class: 'rank-head' }, h('span', null, '#'), h('span', null, 'Oyuncu'), h('span', null, 'Kılıç'), h('span', null, 'Düello')), ...rows, h('div', { class: 'fine' }, 'Liste doğrudan kontrattan okunur. Kimse araya giremez.'));
+      kids(body, h('div', { class: 'rank-head' }, h('span', null, '#'), h('span', null, 'Oyuncu'), h('span', null, 'Kılıç'), h('span', null, 'Düello')), ...rows, h('div', { class: 'fine center' }, 'Liste doğrudan kontrattan okunur. Kimse araya giremez.'));
     } catch (e) {
       kids(body, h('div', { class: 'form-error' }, errText(e)));
     }
@@ -526,20 +769,16 @@ export class UI {
   // ---- GM panel -------------------------------------------------------------
 
   openGmPanel(onClose: () => void): void {
-    const out = h('div', { class: 'gm-out' });
-    const mk = (label: string, kind: GmKind) => {
-      const b = h('button', { class: 'btn-gm' }, label);
+    const out = h('div', { class: 'gm-out' }, h('div', { class: 'gm-idle' }, 'Bir yetki seç. Sonuç burada, zincirden gelir.'));
+    const mk = (label: string, sub: string, kind: GmKind) => {
+      const b = h('button', { class: 'btn-gm' }, h('span', { class: 'gm-cmd' }, `/${kind}`), h('b', null, label), h('small', null, sub));
       b.onclick = async () => {
         const all = wrap.querySelectorAll<HTMLButtonElement>('.btn-gm');
         all.forEach((x) => (x.disabled = true));
         kids(out, h('div', { class: 'gm-wait' }, 'İşlem zincire gönderiliyor…'));
         try {
           const r = await this.chain.gmAttempt(kind);
-          kids(out, 
-            h('div', { class: `stamp${r.reverted ? '' : ' passed'}` }, r.reverted ? 'REDDEDİLDİ' : 'GEÇTİ?!'),
-            h('div', { class: 'gm-reason' }, r.reason),
-            this.txLink(r.tx),
-          );
+          kids(out, h('div', { class: `stamp${r.reverted ? '' : ' passed'}` }, r.reverted ? 'REDDEDİLDİ' : 'GEÇTİ?!'), h('div', { class: 'gm-reason' }, r.reason), this.txLink(r.tx));
         } catch (e) {
           kids(out, h('div', { class: 'stamp' }, 'REDDEDİLDİ'), h('div', { class: 'gm-reason' }, errText(e)));
         }
@@ -547,18 +786,16 @@ export class UI {
       };
       return b;
     };
-    const back = h('button', { class: 'btn-link' }, 'Oyuna dön');
+    const back = btn('btn-ghost', 'Oyuna dön');
     const wrap = h(
       'div',
-      { class: 'gm ui-block' },
+      { class: 'gm' },
       h(
         'div',
         { class: 'gm-panel' },
         h('div', { class: 'gm-title' }, 'Oyun Yöneticisi'),
         h('div', { class: 'gm-sub' }, 'GM yetkilerinle hile yapmayı dene. Her buton zincire gerçek bir işlem gönderir.'),
-        mk('Kendime +9 ver', 'grant'),
-        mk('Başarı oranını %1 yap', 'odds'),
-        mk('Kılıcı kopyala', 'dupe'),
+        h('div', { class: 'gm-btns' }, mk('Kendime +9 ver', 'eşya basma yetkisi', 'grant'), mk('Başarı oranını %1 yap', 'oran tablosunu değiştir', 'odds'), mk('Kılıcı kopyala', 'eşya çoğaltma', 'dupe')),
         out,
         back,
       ),
