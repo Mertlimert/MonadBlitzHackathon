@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createAtmosphere } from './atmosphere';
 import { createGrass } from './grass';
+import { createHerd } from './animals';
 import { bake, bakedModel, blobShadow, box, cloneModel, cyl, glowSprite, glowTexture, instancedModel, mat, mesh, rng } from './assets';
 
 export interface Collider {
@@ -705,6 +706,7 @@ export class World {
   private atm: { update(dt: number, camera: THREE.Camera): void };
   private atmCam: THREE.Camera | null = null;
   private grass: { update(t: number): void } | null = null;
+  private herd: { update(dt: number): void } | null = null;
   private t = 0;
 
   constructor(scene: THREE.Scene) {
@@ -1291,6 +1293,21 @@ export class World {
       );
     }
 
+    // --- a few horses and cows wandering the fields south of the walls (show only, no collisions)
+    {
+      const big = taken.filter((t) => t[2] >= 2);
+      const ok = (x: number, z: number) => {
+        const d = Math.hypot(x, z);
+        if (d < WALL_R + 3.5 || d > 32 || z < -4) return false;
+        if (Math.hypot(x - CLEARING.x, z - CLEARING.y) < CLEARING_R + 3 || Math.hypot(x - ARENA.x, z - ARENA.y) < ARENA_R + 3) return false;
+        if (pathDist(x, z) < 2.5) return false;
+        for (const [tx, tz, tr] of big) if (Math.hypot(tx - x, tz - z) < tr + 0.8) return false;
+        return true;
+      };
+      const starts = ([[-16, 18], [17, 19], [-21, 7], [19, 12], [-12, 27]] as Array<[number, number]>).filter(([x, z]) => ok(x, z));
+      this.herd = createHerd(scene, starts, ok, groundHeight);
+    }
+
     // --- fireflies over the clearing and along the outside of the wall
     const N = 44;
     this.flyBase = new Float32Array(N * 3);
@@ -1345,6 +1362,7 @@ export class World {
     }
     if (this.atmCam) this.atm.update(dt, this.atmCam);
     this.grass?.update(t);
+    this.herd?.update(dt);
     for (const s of this.stones) s.update(dt);
   }
 
