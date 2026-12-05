@@ -2088,6 +2088,15 @@ button:disabled {
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 3px 0 #2a1404) drop-shadow(0 0 22px rgba(255, 130, 40, 0.45));
 }
+.logo.logo-long {
+  font-size: clamp(44px, 14vw, 72px);
+  text-align: center;
+}
+.logo-small {
+  display: block;
+  font-size: 0.52em;
+  line-height: 1.15;
+}
 .logo-rule {
   display: flex;
   align-items: center;
@@ -2226,7 +2235,16 @@ button:disabled {
   .name-card .logo {
     font-size: 64px;
   }
-  .name-card .logo-rule {
+  .name-card .logo.logo-long {
+  font-size: clamp(44px, 14vw, 72px);
+  text-align: center;
+}
+.logo-small {
+  display: block;
+  font-size: 0.52em;
+  line-height: 1.15;
+}
+.logo-rule {
     white-space: nowrap;
     letter-spacing: 0.2em;
   }
@@ -2238,6 +2256,10 @@ button:disabled {
   }
   .loading .logo {
     font-size: 64px;
+  }
+  .name-card .logo.logo-long,
+  .loading .logo.logo-long {
+    font-size: 46px;
   }
 }
 

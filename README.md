@@ -1,6 +1,6 @@
 <div align="center">
 
-# Demirci
+# The Trustless Blacksmith
 
 ### Oyunu biz yaptık, ama oyunun efendisi değiliz.
 
@@ -23,7 +23,7 @@ Kuralları Monad'da, sahibi olmayan bir kontratta.
 
 Metin2'de, Knight Online'da +9 kılıcın bir veritabanı satırıydı ve o satıra yazabilen biri vardı: sunucuyu işleten. Kılıcın gerçekten yandı mı, oran söylenen oran mıydı, yönetici arkadaşına eşya verdi mi, bilemezdin. Bir sunucu dürüst çalışabilir, ama dürüst çalıştığını **kanıtlayamaz**.
 
-Demirci aynı oyunu oynatır: köyde dolaş, metin taşı kes, demirciye git, kılıcına +9'a kadar artı bas. Fark şu: o satıra yazabilen kimse yok. Biz dahil.
+The Trustless Blacksmith aynı oyunu oynatır: köyde dolaş, metin taşı kes, demirciye git, kılıcına +9'a kadar artı bas. Fark şu: o satıra yazabilen kimse yok. Biz dahil.
 
 ## Üç kilit kural
 

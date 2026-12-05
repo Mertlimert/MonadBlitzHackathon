@@ -464,7 +464,7 @@ export class UI {
   // ---- loading + name -------------------------------------------------------
 
   private brand(): HTMLElement {
-    return h('div', { class: 'brand' }, h('div', { class: 'brand-emblem' }, icon('anvil', 'emblem-anvil'), icon('hammer', 'emblem-hammer')), h('div', { class: 'logo' }, 'Demirci'), h('div', { class: 'logo-rule' }, h('span', null, 'oranlar kontratta')));
+    return h('div', { class: 'brand' }, h('div', { class: 'brand-emblem' }, icon('anvil', 'emblem-anvil'), icon('hammer', 'emblem-hammer')), h('div', { class: 'logo logo-long' }, h('span', { class: 'logo-small' }, 'The Trustless'), 'Blacksmith'), h('div', { class: 'logo-rule' }, h('span', null, 'oranlar kontratta')));
   }
 
   showLoading(text: string): void {
