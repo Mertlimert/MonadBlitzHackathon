@@ -2446,6 +2446,7 @@ button:disabled {
 #ui.dialog .btn-talk,
 #ui.dialog .guide,
 #ui.dialog .guide-mark,
+#ui.dialog .vs-strip,
 #ui.dialog .joy-hint {
   display: none;
 }
@@ -2628,5 +2629,506 @@ button:disabled {
 @keyframes chev-bob {
   50% {
     transform: translateY(8px);
+  }
+}
+
+/* =====================================================================
+   "Kendin doğrula": numbered steps on the proof paper, then a verdict band
+   ===================================================================== */
+.verify {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.btn-verify {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 16px 2px;
+  border: 8px solid transparent;
+  border-image: var(--sk-btn-iron) 12 fill / 11px stretch;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 20px;
+  color: #b9f08f;
+  text-shadow: 0 2px 0 #000;
+}
+.btn-verify .ico {
+  font-size: 20px;
+}
+.btn-verify:active {
+  border-image-source: var(--sk-btn-iron-down);
+}
+.verify-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.verify.open {
+  gap: 6px;
+}
+.vsteps {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vstep {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  grid-template-areas: 'n l' 'n v';
+  text-align: left;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 10px 6px 6px;
+  color: var(--ink-d);
+  background: var(--sk-fibres), var(--parch);
+  box-shadow: inset 0 0 10px rgba(120, 80, 30, 0.3), 0 2px 0 #000;
+  animation: vstep-in 0.35s ease-out;
+}
+@keyframes vstep-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.vstep-n {
+  grid-area: n;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-family: var(--display);
+  font-size: 17px;
+  color: var(--parch);
+  background: var(--ink-d);
+}
+.vstep-l {
+  grid-area: l;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.15;
+}
+.vstep-v {
+  grid-area: v;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.15;
+}
+.vstep-v small {
+  font-family: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-m);
+}
+.vstep-v small.mono,
+.mono {
+  font-family: var(--mono);
+}
+.vnum {
+  font-family: var(--mono);
+  font-size: 28px;
+  letter-spacing: 0.04em;
+  color: #1d1208;
+}
+.vstatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.vspin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid rgba(241, 213, 149, 0.25);
+  border-top-color: var(--brass-hi);
+  animation: vspin 0.8s linear infinite;
+}
+@keyframes vspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.vverdict {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px 9px;
+  text-align: center;
+  animation: slam 0.42s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.vverdict b {
+  font-family: var(--display);
+  font-size: 30px;
+  line-height: 1;
+}
+.vverdict span {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.vverdict.ok {
+  color: #e9ffd6;
+  background: linear-gradient(180deg, #3f7a24, #24501a);
+  box-shadow: inset 0 0 0 2px #9be06a, 0 0 18px rgba(130, 220, 90, 0.45);
+}
+.vverdict.ok b {
+  color: #c9ff9c;
+  text-shadow: 0 2px 0 #0e2606;
+}
+.vverdict.bad {
+  color: #ffe2da;
+  background: linear-gradient(180deg, #8e1e14, #5a0f09);
+  box-shadow: inset 0 0 0 2px #ff6a4a, 0 0 18px rgba(255, 60, 30, 0.5);
+}
+.vverdict.bad b {
+  color: #ffb39e;
+  text-shadow: 0 2px 0 #2a0400;
+}
+/* the stand-alone proof window (ticker, duel strip) */
+.verify-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 6px;
+}
+.verify-title {
+  text-align: center;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+/* announcements that carry a dice block: tap to verify */
+.ticker-item.tap {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ticker-proof {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #c9ff9c;
+  background: rgba(20, 40, 10, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(155, 224, 106, 0.6);
+}
+.ticker-proof .ico {
+  font-size: 12px;
+}
+
+/* realised odds under each cell of the ferman */
+.odds-real {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px dashed rgba(42, 28, 16, 0.35);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink-m);
+  white-space: nowrap;
+}
+.odds-real em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2d5a1c;
+}
+.odds-cell.cur .odds-real {
+  color: #d8c9a8;
+  border-top-color: rgba(255, 226, 166, 0.35);
+}
+.odds-cell.cur .odds-real em {
+  color: #b9f08f;
+}
+.ferman-real {
+  margin-top: 5px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-m);
+}
+.ferman-real.hidden {
+  display: none;
+}
+
+/* player card: far from the opponent the duel button says where to go */
+.btn-main.far {
+  border-image-source: var(--sk-btn-iron);
+  color: var(--brass-hi);
+  text-shadow: 0 2px 0 #000;
+}
+
+/* =====================================================================
+   duel versus strip
+   ===================================================================== */
+.vs-strip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--sb));
+  z-index: 6;
+  width: min(430px, calc(100vw - 400px));
+  min-width: 300px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px 10px 6px;
+  border: 8px solid #26282c;
+  border-image: var(--sk-plate) 33.334% / 16px stretch;
+  background: var(--sk-grain-soft), linear-gradient(180deg, rgba(48, 22, 18, 0.96), rgba(20, 12, 10, 0.96));
+  background-clip: padding-box;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  animation: vs-in 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.vs-strip.out {
+  opacity: 0;
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s, transform 0.25s;
+}
+@keyframes vs-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px) scale(0.92);
+  }
+}
+.vs-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--ember-hi);
+  text-shadow: 0 1px 0 #000;
+}
+.vs-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-ico {
+  font-size: 18px;
+}
+.vs-close {
+  flex: none;
+  width: 44px;
+  height: 34px;
+  margin: -4px -8px -4px 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.vs-close .ico {
+  font-size: 14px;
+}
+.vs-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.vs-side {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  transition: opacity 0.3s, filter 0.3s;
+}
+.vs-side.b {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.vs-side.b .vs-sword {
+  transform: scaleX(-1) rotate(45deg);
+}
+.vs-sword {
+  flex: none;
+  font-size: 22px;
+  color: #d8d0c0;
+  transform: rotate(45deg);
+}
+.vs-lv {
+  flex: none;
+  font-family: var(--display);
+  font-size: 22px;
+  text-shadow: 0 2px 0 #000;
+}
+.vs-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--ink);
+}
+.vs-side.me .vs-name {
+  color: var(--brass-hi);
+}
+.vs-x {
+  font-family: var(--display);
+  font-size: 26px;
+  color: var(--ember);
+  text-shadow: 0 2px 0 #000, 0 0 12px rgba(255, 122, 42, 0.8);
+}
+.vs-strip.rolling .vs-x {
+  animation: vs-beat 0.6s ease-in-out infinite;
+}
+@keyframes vs-beat {
+  50% {
+    transform: scale(1.25);
+  }
+}
+.vs-side.win .vs-name,
+.vs-side.win .vs-sword {
+  color: #ffe48a;
+  text-shadow: 0 0 10px rgba(255, 200, 60, 0.85);
+}
+.vs-side.win {
+  animation: slam 0.42s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.vs-side.lose {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+.vs-side.lose .vs-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--blood);
+  text-decoration-thickness: 2px;
+}
+.vs-odds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.vs-meter {
+  flex: 1;
+  height: 7px;
+  background: #4a1510;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.vs-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ember), var(--ember-hi));
+}
+.vs-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 34px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.vs-dice {
+  display: inline-flex;
+  gap: 4px;
+}
+.vs-dice i {
+  width: 9px;
+  height: 9px;
+  background: var(--ember-hi);
+  transform: rotate(45deg);
+  animation: vs-dot 0.9s ease-in-out infinite;
+}
+.vs-dice i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.vs-dice i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes vs-dot {
+  50% {
+    opacity: 0.25;
+    transform: rotate(45deg) scale(0.6);
+  }
+}
+.vs-verdict {
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1;
+}
+.vs-strip.won .vs-verdict {
+  color: #ffe48a;
+  text-shadow: 0 2px 0 #4a2a00, 0 0 14px rgba(255, 200, 60, 0.8);
+}
+.vs-strip.lost .vs-verdict {
+  color: #ff8a6a;
+  text-shadow: 0 2px 0 #2a0400;
+}
+.vs-strip.won {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 22px rgba(255, 200, 60, 0.45);
+}
+.vs-roll {
+  font-size: 13px;
+  color: var(--muted);
+}
+.vs-verify {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 10px;
+  font-weight: 800;
+  font-size: 14px;
+  color: #c9ff9c;
+  background: rgba(20, 40, 10, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(155, 224, 106, 0.7);
+}
+.vs-err {
+  color: #ff9c86;
+}
+/* portrait: under the character plate, full width; the quest line steps aside meanwhile */
+@media (orientation: portrait) {
+  .vs-strip {
+    top: calc(94px + var(--st));
+    bottom: auto;
+    width: calc(100vw - 12px);
+    min-width: 0;
+  }
+  #ui.duel-on .guide,
+  #ui.duel-on .ticker {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-strip,
+  .vs-strip.rolling .vs-x,
+  .vs-dice i,
+  .vstep,
+  .vverdict {
+    animation: none;
   }
 }

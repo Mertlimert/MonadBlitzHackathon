@@ -5,6 +5,8 @@ import { fsSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from 
 import { icon, type IconName } from './icons';
 import { applySkin } from './skin';
 import { Guide, type GuideInput } from './guide';
+import { verifyBox, verifySteps, type VerifySpec } from './proof';
+import { DuelStrip, type DuelEnd, type Fighter } from './duel';
 import { sfx } from '../game/sfx';
 
 // ---------------------------------------------------------------------------
@@ -47,6 +49,8 @@ export const pct = (bps: number) => `%${(bps / 100).toFixed(bps % 100 ? 1 : 0)}`
 const errText = (e: unknown) => (e as { message?: string })?.message ?? String(e);
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 const lower = (a: string | undefined | null) => (a ?? '').toLowerCase();
+/** metres: a duel can only be started this close to the opponent */
+export const DUEL_RANGE = 4;
 
 export function proofLine(r: { block: bigint; roll: number; odds: number }): string {
   return `Blok ${fmtBlock(r.block)} · zar ${r.roll} / gereken < ${r.odds}`;
@@ -188,7 +192,7 @@ export class UI {
   private hudPips!: HTMLElement;
   private hudCevher!: HTMLElement;
   private ticker!: HTMLElement;
-  private tickerQueue: Array<{ text: string; kind: string }> = [];
+  private tickerQueue: Array<{ text: string; kind: string; ev: GameEvent }> = [];
   private tickerBusy = false;
   private btnAttack!: HTMLButtonElement;
   private btnTalk!: HTMLButtonElement;
@@ -203,6 +207,7 @@ export class UI {
   /** set while the forge is open: animates the roll bar onto the chain's roll */
   private forgeReveal: ((r: UpgradeResult) => Promise<void>) | null = null;
   private guide!: Guide;
+  private duelStrip!: DuelStrip;
 
   constructor(
     private chain: Chain,
@@ -307,6 +312,14 @@ export class UI {
     this.flashEl = h('div', { class: 'flash' });
     this.root.append(hud, this.ticker, menu, this.btnAttack, this.btnTalk, this.floaters, this.toasts, this.flashEl);
     this.guide = new Guide(this.root);
+    this.duelStrip = new DuelStrip(this.root);
+    this.duelStrip.onVerify = (q) =>
+      this.openVerify(`${q.a.name} ⚔ ${q.b.name}`, {
+        run: () => this.chain.verifyDuel({ duelId: q.duelId, targetBlock: q.targetBlock, roll: q.roll }),
+        formula: `keccak(özet, düello #${q.duelId}, "duello") mod 10000`,
+        rule: { need: q.need, yes: `${q.a.name} kazanır`, no: `${q.b.name} kazanır`, who: q.a.name },
+        mock: this.mock,
+      });
   }
 
   showGameHud(): void {
@@ -352,13 +365,53 @@ export class UI {
     this.guide.noStoneWarning((t, k) => this.toast(t, k));
   }
 
+  // ---- duel strip + proofs ---------------------------------------------------
+
+  /** a duel involving me is on chain (both the challenger and the challenged see it) */
+  duelBegin(duelId: bigint, a: Fighter, b: Fighter, targetBlock: bigint): void {
+    this.duelStrip.begin(duelId, a, b, targetBlock);
+  }
+
+  /** the chain's duel result ('duel' GameEvent) */
+  duelEnd(r: DuelEnd): void {
+    this.duelStrip.end(r);
+  }
+
+  /** a modal with the verification steps, started right away */
+  private openVerify(title: string, spec: VerifySpec): void {
+    this.openModal('verify', h('span', { class: 'title-ico' }, icon('check'), 'Kanıt'), h('div', { class: 'verify-body' }, h('div', { class: 'verify-title' }, title), verifySteps(spec)));
+  }
+
+  /** ticker events that carry their dice block can be re-checked by anyone */
+  private eventSpec(e: GameEvent): VerifySpec | null {
+    if (e.type === 'upgrade' && e.targetBlock !== undefined) {
+      const tb = e.targetBlock;
+      return {
+        run: () => this.chain.verifyUpgrade({ player: e.player, targetBlock: tb, roll: e.roll, odds: e.odds }),
+        formula: `keccak(özet, ${e.name} adresi, "basma") mod 10000`,
+        rule: { need: e.odds, yes: 'tuttu', no: 'tutmadı' },
+        mock: this.mock,
+      };
+    }
+    if (e.type === 'duel' && e.duelId !== undefined && e.targetBlock !== undefined) {
+      const id = e.duelId;
+      const tb = e.targetBlock;
+      return {
+        run: () => this.chain.verifyDuel({ duelId: id, targetBlock: tb, roll: e.roll }),
+        formula: `keccak(özet, düello #${id}, "duello") mod 10000`,
+        mock: this.mock,
+      };
+    }
+    return null;
+  }
+
   // ---- ticker ---------------------------------------------------------------
 
   pushEvent(e: GameEvent): void {
     const t = eventText(e);
     if (!t) return;
     if (this.tickerQueue.length > 5) this.tickerQueue.shift();
-    this.tickerQueue.push(t);
+    this.tickerQueue.push({ ...t, ev: e });
     if (!this.tickerBusy) this.nextTicker();
   }
 
@@ -369,9 +422,14 @@ export class UI {
       return;
     }
     this.tickerBusy = true;
-    const el = h('div', { class: `ticker-item ${item.kind}` }, h('span', { class: 'ticker-tag' }, 'Duyuru'), h('span', { class: 'ticker-text' }, item.text));
+    const spec = this.eventSpec(item.ev);
+    const el = h('div', { class: `ticker-item ${item.kind}${spec ? ' tap' : ''}` }, h('span', { class: 'ticker-tag' }, 'Duyuru'), h('span', { class: 'ticker-text' }, item.text), spec ? h('span', { class: 'ticker-proof' }, icon('check'), 'doğrula') : null);
+    if (spec) el.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      if (!this.modal) this.openVerify(item.text, spec);
+    });
     this.ticker.replaceChildren(el);
-    const hold = this.tickerQueue.length > 2 ? 1500 : 2600;
+    const hold = this.tickerQueue.length > 2 ? 1500 : spec ? 4200 : 2600;
     window.setTimeout(() => {
       el.classList.add('out');
       window.setTimeout(() => this.nextTicker(), 260);
@@ -569,6 +627,12 @@ export class UI {
             h('div', { class: 'forge-stamp' }, r.success ? `+${r.to} oldu!` : burned ? 'Yandı!' : 'Tutmadı!'),
             h('div', { class: 'forge-result-sub' }, r.success ? 'Demirci gülümsüyor: “Eline sağlık.”' : burned ? 'Kılıcın kül oldu, +0’a döndü.' : `Kılıç +${r.to}’de kaldı, cevher gitti.`),
             proofBox(`Blok ${fmtBlock(r.block)}`, `zar ${r.roll} / gereken < ${r.odds}`),
+            verifyBox({
+              run: () => this.chain.verifyUpgrade({ player: this.chain.me(), targetBlock: r.block, roll: r.roll, odds: r.odds }),
+              formula: 'keccak(özet, adresin, "basma") mod 10000',
+              rule: { need: r.odds, yes: 'tuttu', no: 'tutmadı' },
+              mock: this.mock,
+            }),
             this.txLink(r.tx),
           ),
         );
@@ -579,9 +643,18 @@ export class UI {
       go.classList.toggle('working', busy);
       hint.textContent = !can && !max && !busy ? 'Cevher yetmiyor — metin taşı kes.' : '';
 
+      renderGrid();
+    };
+
+    // "yazılı oran - gerçekleşen oran": counted by the game server from the chain's UpgradeResult events.
+    // No data (demo, old server, no presses yet at that level) -> the cell shows nothing extra.
+    let real: RealOdds | null = null;
+    const renderGrid = () => {
+      const lvl = current.level;
       grid.replaceChildren();
       for (let i = 0; i < odds.length; i++) {
         const burnCell = i >= RULES.burnFromLevel;
+        const r = real?.[i];
         grid.append(
           h(
             'div',
@@ -589,11 +662,19 @@ export class UI {
             h('b', null, `+${i + 1}`),
             h('span', { class: 'odds-pct' }, pct(odds[i])),
             h('small', null, `${costs[i]}`, icon('gem', 'gem-ico')),
+            r && r.tries > 0 && r.actual !== null ? h('span', { class: 'odds-real', title: `yazılı ${pct(odds[i])} · gerçekleşen ${pct(r.actual)}, ${r.tries} deneme` }, h('em', null, pct(r.actual)), `${r.tries} den.`) : null,
             burnCell ? icon('flame', 'cell-flame') : null,
           ),
         );
       }
+      realFoot.classList.toggle('hidden', !real || !real.some((x) => x.tries > 0));
     };
+    const realFoot = h('div', { class: 'ferman-real hidden' }, 'Alt satır: zincirde gerçekleşen oran ve deneme sayısı');
+    void fetchRealOdds().then((r) => {
+      if (!r || !grid.isConnected) return;
+      real = r;
+      renderGrid();
+    });
 
     go.onclick = async () => {
       if (busy) return;
@@ -645,6 +726,7 @@ export class UI {
         { class: 'ferman' },
         h('div', { class: 'ferman-title' }, 'Oranlar kontratta yazılı, kimse değiştiremez'),
         grid,
+        realFoot,
         h('div', { class: 'ferman-foot' }, icon('flame', 'leg-flame'), 'kırmızı: tutmazsa kılıç yanar (+0)'),
         h('div', { class: 'ferman-seal', 'aria-hidden': 'true' }, icon('seal', 'seal-ico'), icon('anvil', 'seal-mark')),
         ),
@@ -655,7 +737,8 @@ export class UI {
 
   // ---- player card ----------------------------------------------------------
 
-  openPlayerCard(p: PlayerView, afterAction: () => void): void {
+  /** `distance`: metres to that player right now; a duel only starts next to them */
+  openPlayerCard(p: PlayerView, afterAction: () => void, distance?: () => number): void {
     const me = this.me;
     const out = h('div', { class: 'card-out' });
 
@@ -725,29 +808,39 @@ export class UI {
     renderOffers();
     void reloadOffers();
 
+    // the duel needs the two swords within reach: far away the button says where to go
+    const farOff = () => {
+      const d = distance?.() ?? 0;
+      return d > DUEL_RANGE ? d : 0;
+    };
+    const paintDuel = () => {
+      const far = farOff();
+      kids(duel, icon(far ? 'arrow' : 'duel'), h('span', null, far ? `Yanına git · ${Math.round(far)} m` : 'Düello'));
+      duel.classList.toggle('far', !!far);
+    };
+    paintDuel();
+    const near = window.setInterval(() => (duel.isConnected ? paintDuel() : window.clearInterval(near)), 400);
+
     duel.onclick = async () => {
-      setBusy(true);
-      const { myW, opW, need } = weights();
-      const bar = new RollBar(need, 'kazanırsın');
-      bar.spin();
-      kids(out, h('div', { class: 'muted center' }, 'Kılıçlar çekildi… zar zincirde atılıyor.'), bar.el);
+      const far = farOff();
+      this.closeModal();
+      if (far) {
+        this.toast(`${them.name} uzakta (${Math.round(far)} m). Yanına yürü, sonra ona dokun.`);
+        return;
+      }
+      const meF: Fighter = { addr: this.chain.me(), name: mine?.name ?? me?.name ?? 'Sen', level: mine?.level ?? 0, me: true };
+      const opF: Fighter = { addr: them.addr, name: them.name, level: them.level, me: false };
+      this.duelStrip.pending(meF, opF);
       try {
         const r = await this.chain.challenge(p.addr);
-        await bar.land(r.roll, r.won, 600);
-        this.flash(r.won ? 'rgba(255,220,120,.55)' : 'rgba(200,30,20,.45)');
-        kids(
-          out,
-          bar.el,
-          h('div', { class: `duel-result ${r.won ? 'ok' : 'burn'}` }, r.won ? 'Kazandın!' : 'Kaybettin…'),
-          proofBox(`zar ${r.roll} / gereken < ${need}`, `ağırlık ${myW} : ${opW}`),
-          this.txLink(r.tx),
-        );
+        this.duelStrip.begin(r.duelId, meF, opF, r.targetBlock);
+        this.duelStrip.end({ duelId: r.duelId, winner: r.won ? meF.addr : opF.addr, roll: r.roll, tx: r.tx, targetBlock: r.targetBlock });
+        this.flash(r.won ? 'rgba(255,220,120,.45)' : 'rgba(200,30,20,.35)');
         afterAction();
-        void reloadOffers();
       } catch (e) {
-        kids(out, h('div', { class: 'form-error' }, errText(e)));
+        this.duelStrip.fail(errText(e));
+        this.toast(errText(e), 'bad');
       }
-      setBusy(false);
     };
 
     trade.onclick = () => {
@@ -882,3 +975,24 @@ export class UI {
 }
 
 export type { Addr };
+
+type RealOdds = Array<{ actual: number | null; tries: number }>;
+
+/** GET ./api/odds (game server); null when it is missing or not JSON (demo, static hosting) */
+async function fetchRealOdds(): Promise<RealOdds | null> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), 4000);
+  try {
+    const res = await fetch('./api/odds', { cache: 'no-store', signal: ctl.signal });
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
+    const j = (await res.json()) as { levels?: Array<{ level: number; tries: number; actual: number | null }> };
+    if (!Array.isArray(j.levels)) return null;
+    const out: RealOdds = [];
+    for (const l of j.levels) out[l.level] = { actual: l.actual, tries: Number(l.tries) || 0 };
+    return out;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(t);
+  }
+}

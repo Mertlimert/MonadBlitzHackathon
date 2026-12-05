@@ -238,10 +238,13 @@ export class Game {
     if (this.duelsShown.size > 300) this.duelsShown.delete(this.duelsShown.values().next().value as string);
     const me = this.chain.me().toLowerCase();
     const involvesMe = challenger.toLowerCase() === me || opponent.toLowerCase() === me;
-    // the challenged player must notice: before this they saw nothing until the result
-    if (opponent.toLowerCase() === me) {
-      const who = challengerName || this.others.get(challenger.toLowerCase())?.view.name || 'Biri';
-      this.ui.toast(`${who} sana meydan okudu! Zar zincirde atılıyor…`, 'bad');
+    // both sides get the versus strip ("X sana meydan okudu!" for the challenged one)
+    if (involvesMe) {
+      const f = (a: Addr, name?: string) => {
+        const o = this.others.get(a.toLowerCase())?.view;
+        return a.toLowerCase() === me ? { addr: a, name: this.me.name, level: this.me.level, me: true } : { addr: a, name: name || o?.name || 'Biri', level: o?.level ?? 0, me: false };
+      };
+      this.ui.duelBegin(duelId, f(challenger, challengerName), f(opponent), targetBlock);
     }
     this.onDuelFx?.({ duelId, challenger, opponent, targetBlock, involvesMe });
     this.beginDuelAnim(duelId, challenger, opponent);
@@ -412,7 +415,8 @@ export class Game {
         bestD = d;
       }
     }
-    if (best) this.ui.openPlayerCard(best.view, () => void this.refreshMe());
+    const o = best;
+    if (o) this.ui.openPlayerCard(o.view, () => void this.refreshMe(), () => Math.hypot(o.char.root.position.x - this.player.root.position.x, o.char.root.position.z - this.player.root.position.z));
   }
 
   private toScreen(v: THREE.Vector3): { x: number; y: number } | null {
@@ -618,6 +622,7 @@ export class Game {
       if (e.type === 'trade') this.ui.toast('Takas zincirde tamamlandı — kılıçlar yer değiştirdi!', 'good');
       if (e.type === 'trade') sfx.play('gem');
       if (e.type === 'duel') {
+        this.ui.duelEnd(e);
         const won = e.winner.toLowerCase() === mine;
         sfx.play(won ? 'duelWin' : 'duelLose');
         this.juice.shake(won ? 0.3 : 0.5);
