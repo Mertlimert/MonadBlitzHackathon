@@ -213,6 +213,7 @@ export class Game {
     }
     // duel start: from our own challenge receipt / the poll (chain) or from /ws, whichever comes first
     this.chain.onEvent((e) => {
+      if (e.type === 'duel') this.endDuelAnim(e);
       if (e.type !== 'duelStart') return;
       if (e.challenger.toLowerCase() === this.chain.me().toLowerCase()) this.live?.sendDuel(e.duelId, e.opponent, e.targetBlock);
       this.duelStarted(e.duelId, e.challenger, e.opponent, e.targetBlock, e.challengerName);
@@ -243,6 +244,97 @@ export class Game {
       this.ui.toast(`${who} sana meydan okudu! Zar zincirde atılıyor…`, 'bad');
     }
     this.onDuelFx?.({ duelId, challenger, opponent, targetBlock, involvesMe });
+    this.beginDuelAnim(duelId, challenger, opponent);
+  }
+
+  // ---- duel: close-combat feel (cosmetic; the chain's DuelResult decides) ----------------------
+
+  private duelAnims = new Map<
+    string,
+    { a: string; b: string; t: number; next: number; turn: 0 | 1; loser: string | null; winner: string | null; endT: number }
+  >();
+
+  /** the Character of an address (us or another player on the square), if it is in the scene */
+  private charOf(addr: string): Character | null {
+    const k = addr.toLowerCase();
+    if (k === this.chain.me().toLowerCase()) return this.player;
+    return this.others.get(k)?.char ?? null;
+  }
+
+  private beginDuelAnim(duelId: bigint, a: Addr, b: Addr): void {
+    const k = String(duelId);
+    if (this.duelAnims.has(k)) return;
+    this.duelAnims.set(k, { a: a.toLowerCase(), b: b.toLowerCase(), t: 0, next: 0, turn: 0, loser: null, winner: null, endT: 0 });
+  }
+
+  /** chain result: the loser is thrown back and falls, the winner gets the loot text */
+  private endDuelAnim(e: Extract<GameEvent, { type: 'duel' }>): void {
+    const k = String(e.duelId ?? '');
+    let d = this.duelAnims.get(k);
+    if (!d) {
+      // missed the start (joined late): still show the outcome
+      d = { a: e.winner.toLowerCase(), b: e.loser.toLowerCase(), t: 0, next: 0, turn: 0, loser: null, winner: null, endT: 0 };
+      this.duelAnims.set(k, d);
+    }
+    if (d.loser) return;
+    d.loser = e.loser.toLowerCase();
+    d.winner = e.winner.toLowerCase();
+    d.endT = 0;
+    const w = this.charOf(d.winner);
+    const l = this.charOf(d.loser);
+    w?.attack(); // the final blow
+    if (l) {
+      l.root.rotation.order = 'YXZ'; // tilt about the character's own X axis
+      this.fx.sparks(this.tmp.copy(l.root.position).setY(1.1), 18, [1, 0.85, 0.4], 1.3);
+    }
+    const me = this.chain.me().toLowerCase();
+    if (d.winner === me || d.loser === me) this.juice.shake(0.5);
+    if (w) {
+      const s = this.toScreen(this.tmp.copy(w.root.position).setY(2.2));
+      if (s) this.ui.floatText(s.x, s.y, d.winner === me ? 'Kazandın! +1 cevher' : 'Zafer! +1 cevher', 'gem');
+    }
+    if (l) {
+      const s = this.toScreen(this.tmp.copy(l.root.position).setY(1.9));
+      if (s) this.ui.floatText(s.x, s.y, d.loser === me ? 'Yenildin…' : 'Yenildi', '');
+    }
+  }
+
+  /** runs every frame after the other players have moved */
+  private stepDuels(dt: number): void {
+    for (const [k, d] of this.duelAnims) {
+      d.t += dt;
+      const ca = this.charOf(d.a);
+      const cb = this.charOf(d.b);
+      if (!d.loser) {
+        // face each other and trade blows until the dice block lands (give up after 20 s)
+        if (ca && cb) {
+          const pa = ca.root.position;
+          const pb = cb.root.position;
+          ca.root.rotation.y = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          cb.root.rotation.y = Math.atan2(pa.x - pb.x, pa.z - pb.z);
+          if (d.t >= d.next) {
+            (d.turn === 0 ? ca : cb).attack();
+            d.turn = d.turn === 0 ? 1 : 0;
+            d.next = d.t + 0.42;
+            const mid = this.tmp.copy(pa).add(pb).multiplyScalar(0.5).setY(1.2);
+            if (pa.distanceTo(pb) < 4) this.fx.sparks(mid, 6, [1, 0.8, 0.45], 0.6);
+          }
+        }
+        if (d.t > 20) this.duelAnims.delete(k);
+        continue;
+      }
+      // after the result: the loser falls back (0.35 s), stays down, gets up again
+      d.endT += dt;
+      const l = this.charOf(d.loser);
+      if (l) {
+        const down = d.endT < 0.35 ? d.endT / 0.35 : d.endT < 2.2 ? 1 : Math.max(0, 1 - (d.endT - 2.2) / 0.5);
+        l.root.rotation.x = -1.25 * down * down;
+      }
+      if (d.endT > 2.8) {
+        if (l) l.root.rotation.x = 0;
+        this.duelAnims.delete(k);
+      }
+    }
   }
 
   // ---- input ----------------------------------------------------------------
@@ -759,6 +851,7 @@ export class Game {
     }
     const liveStates = this.live?.fresh(now);
     for (const [key, o] of this.others) this.moveOther(o, liveStates?.get(key), dt);
+    if (this.duelAnims.size) this.stepDuels(dt);
     this.live?.update(p.x, p.z, this.player.root.rotation.y, moving, this.myHits);
     if (this.anvilSword.group.visible) {
       this.anvilSword.heat += (this.heatTarget - this.anvilSword.heat) * Math.min(1, dt * 5);
