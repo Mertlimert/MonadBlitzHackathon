@@ -21,13 +21,31 @@ Kuralları Monad'da, sahibi olmayan bir kontratta.
 
 ## Sorun
 
-Metin2'de, Knight Online'da +9 kılıcın bir veritabanı satırıydı ve o satıra yazabilen biri vardı: sunucuyu işleten. Kılıcın gerçekten yandı mı, oran söylenen oran mıydı, yönetici arkadaşına eşya verdi mi, bilemezdin. Bir sunucu dürüst çalışabilir, ama dürüst çalıştığını **kanıtlayamaz**.
+Haftalarca taş kestin, malzeme biriktirdin. +8 kılıcını demirciye götürdün, "Bas"a dokundun. Ekranda tek satır:
 
-The Trustless Blacksmith aynı oyunu oynatır: köyde dolaş, metin taşı kes, demirciye git, kılıcına +9'a kadar artı bas. Fark şu: o satıra yazabilen kimse yok. Biz dahil.
+> **Yükseltme başarısız. Eşyan yok oldu.**
+
+Gerçekten şanssız mıydın? Oran sana söylenen oran mıydı? Aynı gece yöneticinin arkadaşı nasıl +9 yaptı? Soramazsın. Cevabı bilen tek kişi sunucunun sahibi ve ona inanmaktan başka seçeneğin yok.
+
+Metin2 ve Knight Online oynayan herkes bu anı tanır. Sorun, sunucuların hepsinin hile yapması değil. Sorun şu: dürüst bir sunucu bile dürüst olduğunu **kanıtlayamaz**. Kılıcın onun bilgisayarında bir satırdır ve o satırı değiştirebilen biri her zaman vardır.
+
+## Çözüm: kuralları kimsenin değiştiremeyeceği bir yere yazdık
+
+Oyunun kurallarını kendi sunucumuza değil, Monad'a yazdık. Monad bir blockchain: herkesin okuyabildiği, kimsenin tek başına değiştiremediği ortak bir kayıt defteri. Oraya bir kez yazılan kural artık bizim elimizde değildir. Değiştiremeyiz, silemeyiz, kimseye ayrıcalık tanıyamayız.
+
+Oyun aynı oyun: köyde dolaş, metin taşı kes, demirciye git, kılıcına +9'a kadar artı bas. Değişen şu:
+
+| Eskiden | Burada |
+|---|---|
+| "Kılıcın yandı" dediler, inanmak zorundaydın | Zarı telefonun kendi hesaplar ve aynı sayıyı bulur |
+| Oran gizliydi, istenirse değiştirilirdi | Oran tablosu herkese açık ve kilitli |
+| Yönetici istediğine eşya verebilirdi | Yönetici yok. Kendimize +9 vermeyi denedik, reddedildi |
+
+**Neden özellikle Monad?** Bu oyunda her taş kesme, her basış deftere yazılan ayrı bir kayıt. Yavaş bir blockchain'de her dokunuştan sonra yarım dakika beklerdin; bu bir oyun olmazdı. Monad'da yeni sayfa 0,3 saniyede bir açılıyor, yani basar basmaz sonucu görüyorsun. Kayıt ücreti de o kadar düşük ki hepsini biz karşılıyoruz: oyuncu cüzdan kurmaz, para ödemez, yalnızca oynar.
 
 ## Üç kilit kural
 
-Üçü de kontratta yazılı. Her birinin altındaki örnek bugün salonda gerçekten oldu; bağlantıya tıklayıp zincirde görebilirsin.
+Yukarıdaki üç satırın ayrıntısı. Üçü de Monad'daki kontratta (kuralların yazılı olduğu program) duruyor. Her birinin altındaki örnek bugün salonda gerçekten oldu; bağlantıya tıklayıp zincirde görebilirsin.
 
 <table>
 <tr>
@@ -126,7 +144,7 @@ sequenceDiagram
 
 Sonucu yazmayı bekletmek işe yaramaz: zar bloğu çok eskirse basış başarısız sayılır.
 
-## Neden Monad
+## Neden Monad: ölçümler
 
 Her taş kesme, her basış, her düello ayrı bir işlem; bir basış iki işlem. Testnet'te 1000 bloğu 301 saniyede ölçtük: blok başına 0,3 saniye. Aynı tasarım 12 saniyelik bloklarda her basış için yarım dakika beklemek olurdu. Bir taş kesme yaklaşık 36 bin gas tutar; ücret, herkesin işlemini oyun kasasının karşılayabileceği kadar düşüktür.
 
