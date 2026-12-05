@@ -3,8 +3,8 @@
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import character, sword, metin_stone, forge, blacksmith, house, tree, lantern, props, make_manifest
+import character, sword, metin_stone, forge, blacksmith, house, tree, lantern, props, village, make_manifest
 
-for mod in (character, sword, metin_stone, forge, blacksmith, house, tree, lantern, props):
+for mod in (character, sword, metin_stone, forge, blacksmith, house, tree, lantern, props, village):
     mod.build()
 make_manifest.main()

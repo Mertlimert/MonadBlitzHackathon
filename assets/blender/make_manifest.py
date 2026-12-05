@@ -18,9 +18,21 @@ NOTES = {
     "tree.glb": "Recolour 'Leaves', 'LeavesLight', 'LeavesDark' for autumn variants.",
     "lantern.glb": "Lamp hangs on an arm towards +X. Material 'Lamp' is emissive; node 'Lamp' marks where to put a point light.",
     "fence.glb": "2 m segment along X, posts inset so segments tile every 2 m.",
+    "wall.glb": "2 m stone wall segment along X (tiles every 2 m), ~2.5 m tall, one merlon per segment.",
+    "tower.glb": "Octagonal watch tower, ~7.4 m with roof. Lit slit ('Window') faces +Z.",
+    "gate.glb": "Gateway, 3.2 m opening along X, passage along Z. Material 'Fire' = four torches.",
+    "stall.glb": "Market stall, customer side +Z. Recolour 'Awning' / 'AwningStripe' per variant.",
+    "signpost.glb": "Crossroads post; arrow tips 'TipForge', 'TipStone', 'TipMarket'.",
+    "smithy.glb": "Backdrop for forge.glb: same origin and yaw. Back wall, 7.6 m chimney stack, lean-to roof, 'Lamp' x2.",
+    "house2.glb": "Two-storey house with a projecting upper bay on the +Z side; 'Window' is emissive.",
+    "cypress.glb": "Tall narrow tree (~6 m).",
+    "rock.glb": "Boulder ~1.1 m, instanced.",
+    "tuft.glb": "Grass tuft ~0.4 m, instanced.",
+    "flowers.glb": "Grass tuft with three flower heads, instanced.",
 }
 ORDER = ["character", "sword", "metin_stone", "forge", "blacksmith", "house", "tree", "lantern",
-         "fence", "well", "crate", "banner"]
+         "fence", "well", "crate", "banner", "wall", "tower", "gate", "stall", "signpost", "smithy",
+         "house2", "cypress", "rock", "tuft", "flowers"]
 
 
 def glb_json(path):

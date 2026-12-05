@@ -10,7 +10,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  */
 // (+ optional scenery: fence, well, crate, banner). See public/models/manifest.json.
 // glTF PBR materials are converted to cheap Lambert materials on load (names are kept: Tint, Blade, Glow...).
-export const MODEL_NAMES = ['character', 'blacksmith', 'forge', 'metin_stone', 'sword', 'house', 'tree', 'lantern', 'fence', 'well', 'crate', 'banner'] as const;
+// Village kit (assets/blender/village.py): wall, tower, gate, stall, signpost, smithy, house2, cypress, rock, tuft, flowers.
+export const MODEL_NAMES = [
+  'character', 'blacksmith', 'forge', 'metin_stone', 'sword', 'house', 'tree', 'lantern', 'fence', 'well', 'crate', 'banner',
+  'wall', 'tower', 'gate', 'stall', 'signpost', 'smithy', 'house2', 'cypress', 'rock', 'tuft', 'flowers',
+] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 
 const models = new Map<ModelName, THREE.Object3D>();
@@ -197,6 +201,35 @@ export function bakedModel(name: ModelName, variant = '', prepare?: (o: THREE.Ob
     bakedCache.set(key, t);
   }
   return t.clone(true);
+}
+
+/**
+ * Many copies of a scenery glb in a few draw calls: one InstancedMesh per part of the baked model
+ * (the merged body plus each emissive part). Returns null when the glb is missing or there is nothing to place.
+ */
+export function instancedModel(
+  name: ModelName,
+  matrices: THREE.Matrix4[],
+  variant = '',
+  prepare?: (o: THREE.Object3D) => void,
+  castShadow = true,
+): THREE.Group | null {
+  if (!matrices.length) return null;
+  const t = bakedModel(name, variant, prepare);
+  if (!t) return null;
+  const out = new THREE.Group();
+  const m4 = new THREE.Matrix4();
+  for (const c of t.children) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) continue;
+    m.updateMatrix();
+    const inst = new THREE.InstancedMesh(m.geometry, m.material, matrices.length);
+    matrices.forEach((M, i) => inst.setMatrixAt(i, m4.multiplyMatrices(M, m.matrix)));
+    inst.castShadow = castShadow && !(m.material as THREE.MeshLambertMaterial).emissive?.getHex();
+    inst.computeBoundingSphere();
+    out.add(inst);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bake, bakedModel, blobShadow, box, cloneModel, cyl, glowSprite, glowTexture, mat, mesh, rng } from './assets';
+import { bake, bakedModel, blobShadow, box, cloneModel, cyl, glowSprite, glowTexture, instancedModel, mat, mesh, rng } from './assets';
 
 export interface Collider {
   x: number;
@@ -7,27 +7,100 @@ export interface Collider {
   r: number;
 }
 
-export const FOG_COLOR = 0xf3c594;
-export const BOUND_R = 15.2;
-export const SQUARE_R = 11.2;
-const FORGE_POS = new THREE.Vector3(-6.6, 0, -7.2);
-const FORGE_YAW = 0.38;
-export const STONE_POSITIONS: Array<[number, number]> = [
-  [9.6, 6.4],
-  [12.6, -3.2],
-  [-10.2, 8.6],
-];
-const HOUSES: Array<[number, number, number, number, number, number]> = [
-  // x, z, width, depth, wall height, roof colour index
-  [-17.5, -2.0, 5.0, 4.2, 2.9, 0],
-  [-13.0, -15.0, 4.4, 4.0, 2.7, 1],
-  [0.8, -19.5, 5.6, 4.4, 3.2, 0],
-  [12.8, -14.4, 4.6, 4.0, 2.8, 2],
-  [18.0, -2.6, 4.8, 4.2, 3.0, 1],
-  [17.4, 9.4, 4.0, 3.8, 2.6, 0],
-  [-17.6, 10.4, 4.2, 3.8, 2.6, 2],
-];
+/*
+ * Village plan ("Demirci Köyü"). +Z is south, towards the camera, which always looks north.
+ *  - One round paved square with the well in the middle: the single big gathering space, kept open.
+ *  - The smithy closes the north side, straight ahead of the camera: tall chimney with smoke, fire and lamps.
+ *    It is the landmark you see first from the spawn point.
+ *  - The market corner fills the west side (three stalls, crates); a signpost stands at the crossroads east of the well.
+ *  - A stone wall with towers wraps the north half. The south half (camera side) only has a low fence,
+ *    so stone never comes between the camera and the player.
+ *  - The east gate opens onto a short dirt path to the metin clearing: darker ground, a ring of rocks
+ *    and cypresses, purple light and fireflies. Anvil -> stone is about 20 m, ~4.5 s of walking.
+ * Time of day: dusk. Warm low sun from the west, cool lilac sky light, so fire, lamps and sword glows read strongly.
+ */
+export const FOG_COLOR = 0x8f7189;
+export const SQUARE_R = 10;
+const WALL_R = 13.4;
+/** radius the player can walk inside the walls */
+export const BOUND_R = 12.4;
+const GATE_A = (105 * Math.PI) / 180;
+/** half width of the walkable path from the gate to the clearing */
+const PATH_HALF = 1.25;
+export const CLEARING = new THREE.Vector2(21.6, -3.4);
+export const CLEARING_R = 6.0;
+const FORGE_POS = new THREE.Vector3(-0.4, 0, -8.0);
+const FORGE_YAW = 0;
+export const STONE_POSITIONS: Array<[number, number]> = [2.4, 0.3, 4.5].map((a) => [CLEARING.x + Math.cos(a) * 2.7, CLEARING.y + Math.sin(a) * 2.7]);
 const ROOFS = [0xb4533a, 0x8e3f33, 0x4d5f6b];
+
+const polar = (a: number, r: number): [number, number] => [Math.sin(a) * r, Math.cos(a) * r];
+const GATE_IN = polar(GATE_A, BOUND_R - 1.0);
+
+function closestOnSeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number, out: THREE.Vector2): THREE.Vector2 {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
+  return out.set(ax + dx * t, az + dz * t);
+}
+const _v2 = new THREE.Vector2();
+function pathDist(x: number, z: number): number {
+  closestOnSeg(x, z, GATE_IN[0], GATE_IN[1], CLEARING.x, CLEARING.y, _v2);
+  return Math.hypot(x - _v2.x, z - _v2.y);
+}
+
+function noise(x: number, z: number): number {
+  return 0.5 * Math.sin(x * 0.19 + Math.sin(z * 0.13) * 1.7) + 0.5 * Math.sin(z * 0.21 - x * 0.09 + 1.3);
+}
+
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Flat where people walk, rising into low hills around the village so the place sits in a bowl. */
+export function groundHeight(x: number, z: number): number {
+  const e = Math.min(Math.hypot(x, z) - 21, Math.hypot(x - CLEARING.x, z - CLEARING.y) - 11, pathDist(x, z) - 6);
+  if (e <= 0) return 0;
+  return smooth(0, 26, e) * (8 + 5 * noise(x, z)) + 0.35 * noise(x * 2.3, z * 2.3) * Math.min(1, e / 4);
+}
+
+function makeGround(): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(160, 160, 48, 48).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const A = new THREE.Color(0x6a8a44);
+  const B = new THREE.Color(0x8f9c55);
+  const DRY = new THREE.Color(0xa69a62);
+  const DIRT = new THREE.Color(0x8a7052);
+  const PATH = new THREE.Color(0x9a7a58);
+  const DARK = new THREE.Color(0x3c4a3e);
+  const VIOLET = new THREE.Color(0x4f4268);
+  const HILL = new THREE.Color(0x5f7550);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const h = groundHeight(x, z);
+    pos.setY(i, h);
+    c.copy(A).lerp(B, 0.5 + 0.5 * noise(x * 0.7, z * 0.7));
+    c.lerp(DRY, smooth(0.45, 0.9, noise(x * 0.31 + 5, z * 0.29 - 3)) * 0.7);
+    c.lerp(DIRT, 1 - smooth(SQUARE_R + 0.3, SQUARE_R + 2.6, Math.hypot(x, z)));
+    c.lerp(PATH, 1 - smooth(0.9, 2.6, pathDist(x, z)));
+    const dc = Math.hypot(x - CLEARING.x, z - CLEARING.y);
+    c.lerp(DARK, (1 - smooth(4.5, 10, dc)) * 0.85);
+    c.lerp(VIOLET, (1 - smooth(1, 5.5, dc)) * 0.55);
+    c.lerp(HILL, Math.min(1, h / 7) * 0.7);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  m.receiveShadow = true;
+  return m;
+}
 
 // ---------------------------------------------------------------------------
 
@@ -76,18 +149,20 @@ function pavingTexture(): THREE.CanvasTexture {
   return t;
 }
 
+
 function skyDome(): THREE.Mesh {
   const c = document.createElement('canvas');
   c.width = 4;
   c.height = 256;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#4f7fb2');
-  grad.addColorStop(0.22, '#86a6bd');
-  grad.addColorStop(0.36, '#e6c09a');
-  grad.addColorStop(0.47, '#f8c98f');
-  grad.addColorStop(0.5, '#f3c594');
-  grad.addColorStop(1.0, '#f3c594');
+  grad.addColorStop(0.0, '#1b2250');
+  grad.addColorStop(0.2, '#2f3a74');
+  grad.addColorStop(0.33, '#5d5590');
+  grad.addColorStop(0.42, '#b77a92');
+  grad.addColorStop(0.465, '#eea27c');
+  grad.addColorStop(0.5, '#8f7189');
+  grad.addColorStop(1.0, '#8f7189');
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c);
@@ -472,7 +547,41 @@ export class MetinStone {
   }
 }
 
+
 // ---------------------------------------------------------------------------
+
+const STALL_COLORS = [0xc8392b, 0x2f7f8a, 0xd0952c];
+
+/**
+ * instancedModel split into angular sectors (and near / far) around the square. One InstancedMesh is culled as a
+ * whole, so without this every tree or grass tuft on the map is drawn even when only a few are on screen.
+ */
+function sectored(
+  name: Parameters<typeof instancedModel>[0],
+  mats: THREE.Matrix4[],
+  sectors: number,
+  variant = '',
+  prepare?: (o: THREE.Object3D) => void,
+  castShadow = true,
+): THREE.Group | null {
+  if (!mats.length) return null;
+  const buckets = new Map<number, THREE.Matrix4[]>();
+  for (const m of mats) {
+    const x = m.elements[12];
+    const z = m.elements[14];
+    const k = (Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * sectors) % sectors) + (Math.hypot(x, z) > 26 ? sectors : 0);
+    let b = buckets.get(k);
+    if (!b) buckets.set(k, (b = []));
+    b.push(m);
+  }
+  const out = new THREE.Group();
+  for (const list of buckets.values()) {
+    const g = instancedModel(name, list, variant, prepare, castShadow);
+    if (!g) return null;
+    out.add(g);
+  }
+  return out;
+}
 
 export class World {
   readonly colliders: Collider[] = [];
@@ -484,277 +593,490 @@ export class World {
   readonly sun: THREE.DirectionalLight;
   private forgeLight: THREE.PointLight;
   private forgeGlow: THREE.Sprite;
+  private clearingLight: THREE.PointLight;
   private lanternGlows: THREE.Sprite[] = [];
+  private torchGlows: THREE.Sprite[] = [];
+  private smoke: THREE.Sprite[] = [];
+  private smokeOrigin = new THREE.Vector3();
+  private cloths: THREE.Object3D[] = [];
+  private flies: THREE.Points | null = null;
+  private flyBase = new Float32Array(0);
   private t = 0;
 
   constructor(scene: THREE.Scene) {
     scene.background = new THREE.Color(FOG_COLOR);
-    scene.fog = new THREE.Fog(FOG_COLOR, 24, 78);
+    scene.fog = new THREE.Fog(FOG_COLOR, 26, 84);
     scene.add(skyDome());
 
-    // --- light: golden hour, hemisphere + one directional with a single static shadow map
-    scene.add(new THREE.HemisphereLight(0xffe2c0, 0x6a5a48, 1.55));
-    const sun = new THREE.DirectionalLight(0xffc48a, 2.9);
-    sun.position.set(-26, 24, -16);
-    sun.target.position.set(0, 0, 0);
+    // --- light: dusk. Cool sky fill + one low warm sun with a single static shadow map.
+    scene.add(new THREE.HemisphereLight(0xa9b2ea, 0x5e4a3e, 1.8));
+    const sun = new THREE.DirectionalLight(0xffa66a, 2.4);
+    sun.position.set(-30, 16, -12);
+    sun.target.position.set(4, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -30;
-    sc.right = 30;
-    sc.top = 30;
-    sc.bottom = -30;
+    sc.left = -34;
+    sc.right = 34;
+    sc.top = 34;
+    sc.bottom = -34;
     sc.near = 1;
-    sc.far = 90;
+    sc.far = 100;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
     this.sun = sun;
-    const sunDisc = glowSprite(0xffd9a0, 46, 0.9);
-    sunDisc.position.set(-70, 26, -78);
+    const sunDisc = glowSprite(0xffa060, 48, 0.85);
+    sunDisc.position.set(-80, 7, -40);
     scene.add(sunDisc);
 
-    // --- ground
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(110, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x9aa456 }));
-    ground.receiveShadow = true;
-    scene.add(ground);
-    const dirt = new THREE.Mesh(new THREE.CircleGeometry(SQUARE_R + 0.9, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xa98f66 }));
-    dirt.position.y = 0.012;
-    dirt.receiveShadow = true;
-    scene.add(dirt);
+    // --- ground: one vertex-coloured mesh (grass, dirt ring, path, dark clearing, hills) + the paved square
+    scene.add(makeGround());
     const paving = new THREE.Mesh(new THREE.CircleGeometry(SQUARE_R, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: pavingTexture() }));
     paving.position.y = 0.024;
     paving.receiveShadow = true;
     scene.add(paving);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 16).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb39a70 }));
-    path.position.set(0, 0.014, SQUARE_R + 7.4);
-    path.receiveShadow = true;
-    scene.add(path);
 
     const r = rng(20261205);
-
-    // grass patches for a bit of variety
-    const patchGeo = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2);
-    const patchA = new THREE.InstancedMesh(patchGeo, new THREE.MeshLambertMaterial({ color: 0x8a9a4c }), 26);
-    const patchB = new THREE.InstancedMesh(patchGeo, new THREE.MeshLambertMaterial({ color: 0xaab262 }), 26);
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 52; i++) {
-      const a = r() * Math.PI * 2;
-      const d = 13.5 + r() * 26;
-      dummy.position.set(Math.cos(a) * d, 0.006 + (i % 2) * 0.002, Math.sin(a) * d);
-      dummy.scale.set(1.5 + r() * 3.5, 1, 1.2 + r() * 2.6);
-      dummy.rotation.y = r() * 3;
+    const M = (x: number, z: number, ry: number, sx = 1, sy = sx, sz = sx, y = groundHeight(x, z)) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
-      (i % 2 ? patchA : patchB).setMatrixAt(i >> 1, dummy.matrix);
-    }
-    patchA.receiveShadow = patchB.receiveShadow = true;
-    scene.add(patchA, patchB);
+      return dummy.matrix.clone();
+    };
+    /** spots taken by big things, used when scattering trees and rocks */
+    const taken: Array<[number, number, number]> = [];
+    const free = (x: number, z: number, pad: number) => {
+      for (const [tx, tz, tr] of taken) if (Math.hypot(tx - x, tz - z) < tr + pad) return false;
+      return true;
+    };
 
-    // distant hills (fade into the fog)
-    const hills = new THREE.Group();
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + r() * 0.4;
-      const d = 62 + r() * 14;
-      const h = mesh(new THREE.ConeGeometry(16 + r() * 12, 8 + r() * 9, 6), mat(0x7f8d58), Math.cos(a) * d, 3, Math.sin(a) * d);
-      h.rotation.y = r() * 3;
-      hills.add(h);
-    }
-    scene.add(bake(hills, false));
-
-    // --- well
-    const well = makeWell();
-    scene.add(well);
+    // --- well in the middle of the square
+    scene.add(makeWell());
     this.colliders.push({ x: 0, z: 0, r: 1.35 });
 
-    // --- houses
-    for (const [x, z, w, d, h, ci] of HOUSES) {
-      const house = makeHouse(w, d, h, ROOFS[ci]);
-      house.position.set(x, 0, z);
-      house.rotation.y = Math.atan2(-x, -z);
-      scene.add(house);
-      this.colliders.push({ x, z, r: Math.max(w, d) * 0.62 });
-    }
-
-    // --- forge
+    // --- forge + smithy shell (north side, the landmark)
     const forge = makeForge();
     forge.group.position.copy(FORGE_POS);
     forge.group.rotation.y = FORGE_YAW;
     scene.add(forge.group);
     forge.group.updateMatrixWorld(true);
-    this.anvil.copy(forge.anvilLocal).applyMatrix4(forge.group.matrixWorld);
-    this.furnaceMouth.copy(forge.mouthLocal).applyMatrix4(forge.group.matrixWorld);
-    this.smithPos.copy(forge.anvilLocal).add(new THREE.Vector3(0.36, 0, -0.8)).setY(0).applyMatrix4(forge.group.matrixWorld);
+    const fw = forge.group.matrixWorld;
+    this.anvil.copy(forge.anvilLocal).applyMatrix4(fw);
+    this.furnaceMouth.copy(forge.mouthLocal).applyMatrix4(fw);
+    this.smithPos.copy(forge.anvilLocal).add(new THREE.Vector3(0.36, 0, -0.8)).setY(0).applyMatrix4(fw);
     for (const [cx, cz, cr] of forge.colliders) {
-      const p = new THREE.Vector3(cx, 0, cz).applyMatrix4(forge.group.matrixWorld);
+      const p = new THREE.Vector3(cx, 0, cz).applyMatrix4(fw);
       this.colliders.push({ x: p.x, z: p.z, r: cr });
     }
     this.colliders.push({ x: this.smithPos.x, z: this.smithPos.z, r: 0.45 });
-    this.forgeLight = new THREE.PointLight(0xff7a30, 9, 9, 1.6);
+    const smithy = bakedModel('smithy');
+    const local = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(fw);
+    if (smithy) {
+      smithy.position.copy(FORGE_POS);
+      smithy.rotation.y = FORGE_YAW;
+      scene.add(smithy);
+      const sc2: Array<[number, number, number]> = [
+        [-3.25, -0.8, 0.5], [-3.25, 0.2, 0.5], [3.25, -0.8, 0.5], [3.25, 0.2, 0.5], [-3.25, 0.55, 0.4], [3.25, 0.55, 0.4],
+        [-2.4, -2.0, 0.6], [-0.9, -2.4, 0.9], [0.6, -2.0, 0.6], [2.2, -2.0, 0.6],
+      ];
+      for (const [x, z, cr] of sc2) {
+        const p = local(x, 0, z);
+        this.colliders.push({ x: p.x, z: p.z, r: cr });
+      }
+      for (const sx of [-2.6, 2.6]) {
+        const g = glowSprite(0xffb050, 2.2, 0.55);
+        g.position.copy(local(sx, 2.55, 0.55));
+        scene.add(g);
+        this.lanternGlows.push(g);
+      }
+      this.smokeOrigin.copy(local(-0.9, 7.7, -2.55));
+    } else {
+      this.smokeOrigin.copy(local(-0.85, 3.5, -0.92));
+    }
+    taken.push([FORGE_POS.x, FORGE_POS.z, 4.5]);
+    this.forgeLight = new THREE.PointLight(0xff7a30, 10, 10, 1.6);
     this.forgeLight.position.copy(this.furnaceMouth).add(new THREE.Vector3(0.3, 0.5, 0.8));
     scene.add(this.forgeLight);
     this.forgeGlow = glowSprite(0xff6a20, 2.8, 0.75);
     this.forgeGlow.position.copy(this.furnaceMouth).add(new THREE.Vector3(0.05, 0.05, 0.15));
     scene.add(this.forgeGlow);
 
-    // --- lanterns
-    const lanternSpots: Array<[number, number]> = [];
-    for (const a of [0.55, 2.3, 4.7, 5.45]) lanternSpots.push([Math.sin(a) * 9.6, Math.cos(a) * 9.6]);
-    lanternSpots.push([-2.4, SQUARE_R + 4.2], [2.4, SQUARE_R + 4.2]);
-    for (const [x, z] of lanternSpots) {
-      const l = makeLantern();
-      l.group.position.set(x, 0, z);
-      l.group.rotation.y = Math.atan2(-x, -z) - Math.PI / 2;
-      scene.add(l.group);
-      this.lanternGlows.push(l.glow);
-      this.colliders.push({ x, z, r: 0.28 });
+    // chimney smoke: a handful of soft sprites that rise, swell and fade
+    for (let i = 0; i < 7; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x9d93a3, transparent: true, opacity: 0, depthWrite: false }));
+      s.userData.phase = i / 7;
+      scene.add(s);
+      this.smoke.push(s);
     }
 
-    // --- metin stones
+    // --- wall ring (north half) with towers and the east gate, low fence on the camera side
+    const step = 2 * Math.asin(1 / WALL_R);
+    const mid = WALL_R * Math.cos(step / 2);
+    const gateHalf = 3.3 / WALL_R;
+    const wallMats: THREE.Matrix4[] = [];
+    const fenceMats: THREE.Matrix4[] = [];
+    const deg = Math.PI / 180;
+    for (let a = 68 * deg + step / 2; a < 292 * deg; a += step) {
+      if (Math.abs(a - GATE_A) < gateHalf) continue;
+      const [x, z] = polar(a, mid);
+      wallMats.push(M(x, z, a, 1, 1, 1, 0));
+    }
+    for (let a = -68 * deg + step / 2; a < 68 * deg; a += step) {
+      const [x, z] = polar(a, mid);
+      fenceMats.push(M(x, z, a, 1, 1, 1, 0));
+    }
+    const walls = sectored('wall', wallMats, 4);
+    if (walls) scene.add(walls);
+    else {
+      const wm = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 2.3, 0.8).translate(0, 1.15, 0), mat(0x9b9283), wallMats.length);
+      wallMats.forEach((m, i) => wm.setMatrixAt(i, m));
+      wm.castShadow = true;
+      scene.add(wm);
+    }
+    const fences = instancedModel('fence', fenceMats);
+    if (fences) scene.add(fences);
+    else {
+      const fm = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 0.12, 0.08).translate(0, 0.8, 0), mat(0x6b4a2c), fenceMats.length);
+      fenceMats.forEach((m, i) => fm.setMatrixAt(i, m));
+      scene.add(fm);
+    }
+    const towerMats: THREE.Matrix4[] = [];
+    for (const a of [66, 124, 158, 202, 246, 292]) {
+      const [x, z] = polar(a * deg, WALL_R + 0.9);
+      towerMats.push(M(x, z, a * deg + Math.PI, 1, 1, 1, 0));
+    }
+    const towers = instancedModel('tower', towerMats);
+    if (towers) scene.add(towers);
+    const gatePos = polar(GATE_A, WALL_R);
+    const gate = bakedModel('gate');
+    if (gate) {
+      gate.position.set(gatePos[0], 0, gatePos[1]);
+      gate.rotation.y = GATE_A + Math.PI; // name board faces the square
+      scene.add(gate);
+      gate.updateMatrixWorld(true);
+      for (const sx of [-1.9, 1.9]) {
+        for (const sz of [-0.74, 0.74]) {
+          const g = glowSprite(0xff8a30, 1.7, 0.6);
+          g.position.set(sx, 2.66, sz).applyMatrix4(gate.matrixWorld);
+          scene.add(g);
+          this.torchGlows.push(g);
+        }
+        const p = new THREE.Vector3(sx * 1.13, 0, 0).applyMatrix4(gate.matrixWorld);
+        this.colliders.push({ x: p.x, z: p.z, r: 0.75 });
+      }
+      const gl = new THREE.PointLight(0xff8a3a, 5, 9, 1.8);
+      gl.position.set(gatePos[0], 2.8, gatePos[1]).lerp(new THREE.Vector3(0, 2.8, 0), 0.12);
+      scene.add(gl);
+    }
+
+    // --- houses outside the wall: their roofs and lit windows make the skyline
+    const houseSpots: Array<[number, number, 'house' | 'house2']> = [
+      [140, 19.5, 'house2'], [163, 18.6, 'house'], [190, 19.6, 'house2'], [214, 18.4, 'house'],
+      [238, 19.4, 'house2'], [262, 18.6, 'house'], [290, 18.8, 'house2'], [175, 27, 'house'], [226, 27.5, 'house2'],
+    ];
+    const houseMats: Record<'house' | 'house2', THREE.Matrix4[]> = { house: [], house2: [] };
+    houseSpots.forEach(([a, d, kind], i) => {
+      const [x, z] = polar(a * deg, d);
+      const s = 0.95 + (i % 3) * 0.06;
+      houseMats[kind].push(M(x, z, Math.atan2(-x, -z) + (r() - 0.5) * 0.3, s, s, s));
+      taken.push([x, z, 4.2]);
+    });
+    for (const kind of ['house', 'house2'] as const) {
+      const inst = instancedModel(kind, houseMats[kind]);
+      if (inst) scene.add(inst);
+      else {
+        for (const m of houseMats[kind]) {
+          const h = makeHouse(4.6, 4.0, 2.8, ROOFS[houseMats[kind].indexOf(m) % 3]);
+          m.decompose(h.position, h.quaternion, h.scale);
+          scene.add(h);
+        }
+      }
+    }
+
+    // --- market corner (west): three stalls facing the well, crates, banners
+    [250, 272, 294].forEach((a, i) => {
+      const [x, z] = polar(a * deg, 8.6);
+      const s = bakedModel('stall', String(i), (o) => {
+        o.traverse((c) => {
+          const m = c as THREE.Mesh;
+          const src = m.material as THREE.MeshLambertMaterial | undefined;
+          if (m.isMesh && src && src.name === 'Awning') {
+            const cl = src.clone();
+            cl.color.setHex(STALL_COLORS[i]);
+            m.material = cl;
+          }
+        });
+      });
+      if (!s) return;
+      s.position.set(x, 0, z);
+      s.rotation.y = Math.atan2(-x, -z);
+      scene.add(s);
+      this.colliders.push({ x, z, r: 1.35 });
+      const [bx, bz] = polar(a * deg, 9.85);
+      this.colliders.push({ x: bx, z: bz, r: 0.9 });
+    });
+    const crateSpots: Array<[number, number, number]> = [
+      [...polar(261 * deg, 10.2), 0.4], [...polar(283 * deg, 10.3), 1.2], [...polar(283 * deg, 11.2), 0.2],
+      [FORGE_POS.x + 4.3, FORGE_POS.z + 0.6, 0.3], [FORGE_POS.x + 4.4, FORGE_POS.z - 0.4, 1.0],
+    ];
+    const crates = instancedModel('crate', crateSpots.map(([x, z, ry]) => M(x, z, ry, 1, 1, 1, 0)));
+    if (crates) {
+      scene.add(crates);
+      for (const [x, z] of crateSpots) this.colliders.push({ x, z, r: 0.55 });
+    }
+    const sign = bakedModel('signpost');
+    if (sign) {
+      sign.position.set(6.1, 0, -1.1);
+      scene.add(sign);
+      this.colliders.push({ x: 6.1, z: -1.1, r: 0.4 });
+    }
+
+    // banners with swaying cloth: both sides of the smithy and inside the gate
+    const bannerSpots: Array<[number, number]> = [
+      [FORGE_POS.x - 4.3, FORGE_POS.z + 1.3],
+      [FORGE_POS.x + 3.9, FORGE_POS.z + 1.6],
+      polar(GATE_A - 0.24, 11.2),
+      polar(GATE_A + 0.24, 11.2),
+    ];
+    for (const [x, z] of bannerSpots) {
+      const src = cloneModel('banner');
+      if (!src) break;
+      const cloth = src.getObjectByName('Cloth');
+      const holder = new THREE.Group();
+      if (cloth) {
+        holder.position.copy(cloth.position);
+        cloth.removeFromParent();
+        cloth.position.set(0, 0, 0);
+        holder.add(cloth);
+      }
+      const pole = bake(src);
+      const flag = bake(holder);
+      pole.add(flag);
+      pole.position.set(x, 0, z);
+      scene.add(pole);
+      this.cloths.push(flag);
+      this.colliders.push({ x, z, r: 0.3 });
+    }
+
+    // --- lanterns: around the square, along the path and in the clearing
+    const lanternSpots: Array<[number, number]> = [
+      polar(40 * deg, 9.5), polar(-40 * deg, 9.5), polar(140 * deg, 9.6), polar(220 * deg, 9.6), polar(80 * deg, 9.8),
+    ];
+    {
+      // one on the path side, one at the far edge of the clearing (clear of the stones)
+      const px = GATE_IN[0] + (CLEARING.x - GATE_IN[0]) * 0.45;
+      const pz = GATE_IN[1] + (CLEARING.y - GATE_IN[1]) * 0.45;
+      lanternSpots.push([px, pz + 1.9], [CLEARING.x - 3.4, CLEARING.y - 4.6]);
+    }
+    const lanternMats = lanternSpots.map(([x, z]) => M(x, z, Math.atan2(-x, -z) - Math.PI / 2, 1, 1, 1, 0));
+    const lanterns = instancedModel('lantern', lanternMats);
+    if (lanterns) {
+      scene.add(lanterns);
+      lanternMats.forEach((m) => {
+        const g = glowSprite(0xffb050, 2.6, 0.6);
+        g.position.set(0.52, 1.62, 0).applyMatrix4(m);
+        scene.add(g);
+        this.lanternGlows.push(g);
+      });
+    } else {
+      for (const m of lanternMats) {
+        const l = makeLantern();
+        m.decompose(l.group.position, l.group.quaternion, l.group.scale);
+        scene.add(l.group);
+        this.lanternGlows.push(l.glow);
+      }
+    }
+    for (const [x, z] of lanternSpots) this.colliders.push({ x, z, r: 0.28 });
+
+    // --- metin stones in the clearing, lit by their own purple light
     STONE_POSITIONS.forEach(([x, z], i) => {
       const s = new MetinStone(x, z, i + 1);
       scene.add(s.group);
       this.stones.push(s);
       this.colliders.push({ x, z, r: 1.05 });
     });
+    this.clearingLight = new THREE.PointLight(0xa070ff, 7, 13, 1.5);
+    this.clearingLight.position.set(CLEARING.x, 2.6, CLEARING.y);
+    scene.add(this.clearingLight);
+    taken.push([CLEARING.x, CLEARING.y, CLEARING_R + 0.6]);
 
-    // --- trees
-    const blocked = (x: number, z: number, pad: number) => {
-      for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + pad) return true;
-      return Math.abs(x) < 3 && z > 10; // keep the gate path clear
-    };
-    let placed = 0;
-    for (let i = 0; i < 400 && placed < 30; i++) {
+    // --- rocks: a ring that marks the edge of the clearing, plus scattered boulders
+    const rockMats: THREE.Matrix4[] = [];
+    const toGate = Math.atan2(GATE_IN[0] - CLEARING.x, GATE_IN[1] - CLEARING.y);
+    for (let i = 0; i < 16; i++) {
+      const a = toGate + 0.5 + (i / 16) * (Math.PI * 2 - 1.0) + (r() - 0.5) * 0.15;
+      const d = CLEARING_R + 0.9 + r() * 0.7;
+      const x = CLEARING.x + Math.sin(a) * d;
+      const z = CLEARING.y + Math.cos(a) * d;
+      const s = 0.9 + r() * 0.9;
+      rockMats.push(M(x, z, r() * 6.3, s, s * (0.7 + r() * 0.6), s));
+      taken.push([x, z, 0.8]);
+    }
+    for (let i = 0, n = 0; i < 200 && n < 22; i++) {
       const a = r() * Math.PI * 2;
-      const d = 18.5 + r() * 20;
+      const d = 15 + r() * 22;
       const x = Math.sin(a) * d;
       const z = Math.cos(a) * d;
-      if (blocked(x, z, 2.6)) continue;
-      if (z > 15 && Math.abs(x) < 14) continue; // nothing tall between the camera and the square
-      const tree = makeTree(r);
-      tree.position.set(x, 0, z);
-      tree.rotation.y = r() * 6;
-      scene.add(tree);
-      this.colliders.push({ x, z, r: 0.5 });
-      placed++;
+      if (!free(x, z, 1.5) || pathDist(x, z) < 2.4) continue;
+      const s = 0.7 + r() * 1.3;
+      rockMats.push(M(x, z, r() * 6.3, s, s * (0.6 + r() * 0.6), s));
+      taken.push([x, z, 1.0]);
+      n++;
+    }
+    const rocks = sectored('rock', rockMats, 4);
+    if (rocks) scene.add(rocks);
+    else {
+      const rm = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.45, 0), mat(0x8f877c), rockMats.length);
+      rockMats.forEach((m, i) => rm.setMatrixAt(i, m));
+      rm.castShadow = true;
+      scene.add(rm);
     }
 
-    // --- fence ring with a gate to the south
-    const FR = 16.4;
-    const steps = 52;
-    const posts: Array<[number, number] | null> = [];
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const x = Math.sin(a) * FR;
-      const z = Math.cos(a) * FR;
-      let skip = Math.abs(x) < 2.6 && z > 0;
-      for (const [hx, hz, hw, hd] of HOUSES) if (Math.hypot(hx - x, hz - z) < Math.max(hw, hd) * 0.62 + 1.1) skip = true;
-      posts.push(skip ? null : [x, z]);
+    // --- trees: cypresses close around the clearing, mixed trees in a ring outside the walls
+    const treeMats: THREE.Matrix4[][] = [[], [], [], [], []]; // tree variants 0..3, cypress
+    const okTree = (x: number, z: number) => {
+      if (Math.hypot(x, z) < WALL_R + 2.4) return false;
+      if (Math.abs(x) < 15 && z > 8) return false; // camera side of the square
+      if (x > CLEARING.x - 8.5 && x < CLEARING.x + 8.5 && z > CLEARING.y + 2) return false; // camera side of the clearing
+      if (pathDist(x, z) < 3.4) return false;
+      return free(x, z, 1.9);
+    };
+    for (let i = 0, n = 0; i < 300 && n < 16; i++) {
+      const a = r() * Math.PI * 2;
+      const d = CLEARING_R + 2.2 + r() * 4;
+      const x = CLEARING.x + Math.sin(a) * d;
+      const z = CLEARING.y + Math.cos(a) * d;
+      if (!okTree(x, z)) continue;
+      const s = 0.85 + r() * 0.4;
+      treeMats[r() < 0.7 ? 4 : 0].push(M(x, z, r() * 6.3, s, s * (0.9 + r() * 0.3), s));
+      taken.push([x, z, 0.6]);
+      n++;
     }
-    const fenceGlb = bakedModel('fence');
-    const fenceMesh = fenceGlb?.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
-    if (fenceMesh) {
-      // fence.glb: 2 m segment along X, one instanced draw call for the whole ring
-      const segs: THREE.Matrix4[] = [];
-      for (let i = 0; i < steps; i++) {
-        const a = posts[i];
-        const b = posts[(i + 1) % steps];
-        if (!a || !b) continue;
-        dummy.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
-        dummy.rotation.set(0, Math.atan2(b[0] - a[0], b[1] - a[1]) - Math.PI / 2, 0);
-        dummy.scale.set(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 1, 1);
-        dummy.updateMatrix();
-        segs.push(dummy.matrix.clone());
+    for (let i = 0, n = 0; i < 900 && n < 46; i++) {
+      const a = r() * Math.PI * 2;
+      const d = 16 + r() * 28;
+      const x = Math.sin(a) * d;
+      const z = Math.cos(a) * d;
+      if (!okTree(x, z)) continue;
+      const v = r() < 0.22 ? 4 : Math.floor(r() * 4);
+      const s = 0.9 + r() * 0.5;
+      treeMats[v].push(M(x, z, r() * 6.3, s, s * (0.9 + r() * 0.3), s));
+      taken.push([x, z, 0.6]);
+      n++;
+    }
+    treeMats.forEach((mats, v) => {
+      if (v === 4) {
+        const inst = sectored('cypress', mats, 6);
+        if (inst) return void scene.add(inst);
+      } else {
+        const shift = [0, 0, -0.1, -0.19][v];
+        const inst = sectored('tree', mats, 6, String(v), (o) => {
+          if (!shift) return;
+          o.traverse((c) => {
+            const m = c as THREE.Mesh;
+            const src = m.material as THREE.MeshLambertMaterial | undefined;
+            if (m.isMesh && src && /^Leaves/.test(src.name)) {
+              const cl = src.clone();
+              cl.color.offsetHSL(shift, 0.12, 0.05);
+              m.material = cl;
+            }
+          });
+        });
+        if (inst) return void scene.add(inst);
       }
-      const inst = new THREE.InstancedMesh(fenceMesh.geometry, fenceMesh.material, segs.length);
-      segs.forEach((m, i) => inst.setMatrixAt(i, m));
-      inst.castShadow = true;
-      scene.add(inst);
-    }
-    const postList = fenceMesh ? [] : posts.filter((p): p is [number, number] => !!p);
-    const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2c, flatShading: true });
-    const postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1.05, 0.16), woodMat, postList.length);
-    postList.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.52, z);
-      dummy.scale.set(1, 1, 1);
-      dummy.rotation.set(0, Math.atan2(x, z), 0);
-      dummy.updateMatrix();
-      postMesh.setMatrixAt(i, dummy.matrix);
+      const tr = rng(v + 11);
+      for (const m of mats) {
+        const t = makeTree(tr);
+        const s = t.scale.clone();
+        m.decompose(t.position, t.quaternion, t.scale);
+        t.scale.multiply(s);
+        scene.add(t);
+      }
     });
-    postMesh.castShadow = true;
-    scene.add(postMesh);
-    const rails: THREE.Matrix4[] = [];
-    for (let i = 0; i < steps; i++) {
-      const a = posts[i];
-      const b = posts[(i + 1) % steps];
-      if (!a || !b || fenceMesh) continue;
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      for (const y of [0.42, 0.82]) {
-        dummy.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
-        dummy.rotation.set(0, Math.atan2(b[0] - a[0], b[1] - a[1]), 0);
-        dummy.scale.set(1, 1, len);
-        dummy.updateMatrix();
-        rails.push(dummy.matrix.clone());
-      }
-    }
-    const railMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.09, 1), woodMat, rails.length);
-    rails.forEach((m, i) => railMesh.setMatrixAt(i, m));
-    railMesh.castShadow = true;
-    scene.add(railMesh);
 
-    // --- optional glb dressing: crates by the forge, banners at the gate
-    const extras: Array<['crate' | 'banner', number, number, number]> = [
-      ['crate', FORGE_POS.x + 3.3, FORGE_POS.z - 1.6, 0.3],
-      ['crate', FORGE_POS.x + 4.2, FORGE_POS.z - 1.9, 1.1],
-      ['crate', 9.2, -8.4, 0.5],
-      ['banner', -2.7, SQUARE_R + 0.9, Math.PI / 2],
-      ['banner', 2.7, SQUARE_R + 0.9, Math.PI / 2],
-    ];
-    for (const [name, x, z, ry] of extras) {
-      const o = bakedModel(name);
-      if (!o) continue;
-      o.position.set(x, 0, z);
-      o.rotation.y = ry;
-      scene.add(o);
-      this.colliders.push({ x, z, r: name === 'crate' ? 0.55 : 0.25 });
+    // --- grass tufts and flowers outside the paving (instanced, no shadows)
+    const tuftMats: THREE.Matrix4[] = [];
+    const flowerMats: THREE.Matrix4[] = [];
+    for (let i = 0; i < 900 && tuftMats.length + flowerMats.length < 220; i++) {
+      const nearClearing = i % 4 === 0;
+      const a = r() * Math.PI * 2;
+      const d = nearClearing ? 2 + r() * 8 : SQUARE_R + 0.6 + r() * 22;
+      const x = nearClearing ? CLEARING.x + Math.sin(a) * d : Math.sin(a) * d;
+      const z = nearClearing ? CLEARING.y + Math.cos(a) * d : Math.cos(a) * d;
+      if (Math.hypot(x, z) < SQUARE_R + 0.4 || pathDist(x, z) < 1.3) continue;
+      if (Math.abs(Math.hypot(x, z) - WALL_R) < 0.7) continue;
+      let hit = false;
+      for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.2) hit = true;
+      if (hit) continue;
+      const s = 0.8 + r() * 0.7;
+      const m = M(x, z, r() * 6.3, s, s * (0.8 + r() * 0.5), s);
+      if (r() < 0.22 && !nearClearing) flowerMats.push(m);
+      else tuftMats.push(m);
     }
+    const tufts = sectored('tuft', tuftMats, 6, '', undefined, false);
+    if (tufts) scene.add(tufts);
+    const flowers = sectored('flowers', flowerMats, 4, '', undefined, false);
+    if (flowers) scene.add(flowers);
 
-    // --- small rocks and grass tufts
-    const rockMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3, 0), new THREE.MeshLambertMaterial({ color: 0x9a8f80, flatShading: true }), 18);
-    const tuftMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 0.42, 4), new THREE.MeshLambertMaterial({ color: 0x7d9440, flatShading: true }), 70);
-    for (let i = 0; i < 18; i++) {
-      const a = r() * 6.28;
-      const d = 12.4 + r() * 10;
-      dummy.position.set(Math.sin(a) * d, 0.08, Math.cos(a) * d);
-      dummy.rotation.set(r() * 3, r() * 3, r() * 3);
-      dummy.scale.set(0.6 + r() * 1.2, 0.5 + r() * 0.6, 0.6 + r() * 1.2);
-      dummy.updateMatrix();
-      rockMesh.setMatrixAt(i, dummy.matrix);
+    // --- fireflies over the clearing and along the outside of the wall
+    const N = 44;
+    this.flyBase = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const inClearing = i < 28;
+      const a = r() * Math.PI * 2;
+      const d = inClearing ? r() * (CLEARING_R + 2) : WALL_R - 1.2 + r() * 1.0;
+      this.flyBase[i * 3] = (inClearing ? CLEARING.x : 0) + Math.sin(a) * d;
+      this.flyBase[i * 3 + 1] = 0.6 + r() * 2.2;
+      this.flyBase[i * 3 + 2] = (inClearing ? CLEARING.y : 0) + Math.cos(a) * d;
     }
-    for (let i = 0; i < 70; i++) {
-      const a = r() * 6.28;
-      const d = 12.2 + r() * 16;
-      dummy.position.set(Math.sin(a) * d, 0.2, Math.cos(a) * d);
-      dummy.rotation.set(0, r() * 3, 0);
-      dummy.scale.set(0.8 + r() * 0.8, 0.7 + r() * 0.9, 0.8 + r() * 0.8);
-      dummy.updateMatrix();
-      tuftMesh.setMatrixAt(i, dummy.matrix);
-    }
-    rockMesh.castShadow = true;
-    scene.add(rockMesh, tuftMesh);
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(this.flyBase.slice(), 3));
+    this.flies = new THREE.Points(
+      fg,
+      new THREE.PointsMaterial({ map: glowTexture(), color: 0xe2ff8a, size: 0.38, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    );
+    this.flies.frustumCulled = false;
+    scene.add(this.flies);
   }
 
   update(dt: number): void {
     this.t += dt;
-    const f = 0.82 + Math.sin(this.t * 9.1) * 0.08 + Math.sin(this.t * 23.7) * 0.06 + Math.sin(this.t * 3.3) * 0.06;
-    this.forgeLight.intensity = 9 * f;
+    const t = this.t;
+    const f = 0.82 + Math.sin(t * 9.1) * 0.08 + Math.sin(t * 23.7) * 0.06 + Math.sin(t * 3.3) * 0.06;
+    this.forgeLight.intensity = 10 * f;
     this.forgeGlow.material.opacity = 0.7 * f;
     for (let i = 0; i < this.lanternGlows.length; i++) {
-      this.lanternGlows[i].material.opacity = 0.5 + Math.sin(this.t * 5 + i * 1.7) * 0.06 + Math.sin(this.t * 13 + i) * 0.04;
+      this.lanternGlows[i].material.opacity = 0.55 + Math.sin(t * 5 + i * 1.7) * 0.06 + Math.sin(t * 13 + i) * 0.04;
+    }
+    for (let i = 0; i < this.torchGlows.length; i++) {
+      this.torchGlows[i].material.opacity = 0.55 + Math.sin(t * 11 + i * 2.1) * 0.12 + Math.sin(t * 27 + i) * 0.08;
+    }
+    this.clearingLight.intensity = 7 + Math.sin(t * 2.4) * 1.6;
+    for (const s of this.smoke) {
+      const k = (t * 0.11 + s.userData.phase) % 1;
+      s.position.set(this.smokeOrigin.x + k * 2.2 + Math.sin(k * 6 + s.userData.phase * 9) * 0.3, this.smokeOrigin.y + k * 5.5, this.smokeOrigin.z - k * 0.6);
+      s.scale.setScalar(1.0 + k * 3.4);
+      s.material.opacity = Math.min(1, k * 6) * (1 - k) * 0.55;
+    }
+    for (let i = 0; i < this.cloths.length; i++) {
+      this.cloths[i].rotation.y = Math.sin(t * 1.6 + i * 1.3) * 0.16 + Math.sin(t * 3.7 + i) * 0.05;
+    }
+    if (this.flies) {
+      const p = this.flies.geometry.attributes.position as THREE.BufferAttribute;
+      const b = this.flyBase;
+      for (let i = 0; i < p.count; i++) {
+        p.setXYZ(i, b[i * 3] + Math.sin(t * 0.7 + i * 1.9) * 0.6, b[i * 3 + 1] + Math.sin(t * 1.3 + i * 2.7) * 0.3, b[i * 3 + 2] + Math.cos(t * 0.6 + i * 1.1) * 0.6);
+      }
+      p.needsUpdate = true;
+      (this.flies.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(t * 3.1) * 0.25;
     }
     for (const s of this.stones) s.update(dt);
   }
 
-  /** Pushes a point out of every collider and keeps it inside the village. */
+  /** Pushes a point out of every collider and keeps it on walkable ground: the square, the gate path, the clearing. */
   resolve(p: THREE.Vector3, radius: number): void {
     for (const c of this.colliders) {
       const dx = p.x - c.x;
@@ -767,10 +1089,26 @@ export class World {
         p.z = c.z + (dz / d) * min;
       }
     }
-    const d = Math.hypot(p.x, p.z);
-    if (d > BOUND_R) {
-      p.x *= BOUND_R / d;
-      p.z *= BOUND_R / d;
+    const d0 = Math.hypot(p.x, p.z);
+    if (d0 <= BOUND_R) return;
+    const dc = Math.hypot(p.x - CLEARING.x, p.z - CLEARING.y);
+    if (dc <= CLEARING_R) return;
+    const q = closestOnSeg(p.x, p.z, GATE_IN[0], GATE_IN[1], CLEARING.x, CLEARING.y, _v2);
+    const dp = Math.hypot(p.x - q.x, p.z - q.y);
+    if (dp <= PATH_HALF) return;
+    // outside every walkable shape: move to the nearest edge
+    const over0 = d0 - BOUND_R;
+    const overC = dc - CLEARING_R;
+    const overP = dp - PATH_HALF;
+    if (over0 <= overC && over0 <= overP) {
+      p.x *= BOUND_R / d0;
+      p.z *= BOUND_R / d0;
+    } else if (overC <= overP) {
+      p.x = CLEARING.x + ((p.x - CLEARING.x) / dc) * CLEARING_R;
+      p.z = CLEARING.y + ((p.z - CLEARING.y) / dc) * CLEARING_R;
+    } else {
+      p.x = q.x + ((p.x - q.x) / dp) * PATH_HALF;
+      p.z = q.y + ((p.z - q.y) / dp) * PATH_HALF;
     }
   }
 }

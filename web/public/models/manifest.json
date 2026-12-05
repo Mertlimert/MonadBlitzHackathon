@@ -1535,6 +1535,1231 @@
    ],
    "extensionsUsed": [],
    "notes": ""
+  },
+  {
+   "file": "wall.glb",
+   "bytes": 11056,
+   "triangles": 156,
+   "size_m": {
+    "x": 2.04,
+    "y": 2.52,
+    "z": 0.95
+   },
+   "bbox_min": [
+    -1.02,
+    0.0,
+    -0.475
+   ],
+   "bbox_max": [
+    1.02,
+    2.52,
+    0.475
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "WallMesh",
+     "parent": "Wall",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Wall",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.328,
+      0.287,
+      0.227,
+      1.0
+     ]
+    },
+    {
+     "name": "StoneLight",
+     "baseColorFactor": [
+      0.423,
+      0.376,
+      0.305,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "2 m stone wall segment along X (tiles every 2 m), ~2.5 m tall, one merlon per segment."
+  },
+  {
+   "file": "tower.glb",
+   "bytes": 23724,
+   "triangles": 330,
+   "size_m": {
+    "x": 3.067,
+    "y": 7.4,
+    "z": 3.067
+   },
+   "bbox_min": [
+    -1.534,
+    0.0,
+    -1.534
+   ],
+   "bbox_max": [
+    1.534,
+    7.4,
+    1.534
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "TowerMesh",
+     "parent": "Tower",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Tower",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.328,
+      0.287,
+      0.227,
+      1.0
+     ]
+    },
+    {
+     "name": "StoneLight",
+     "baseColorFactor": [
+      0.423,
+      0.376,
+      0.305,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.392,
+      0.067,
+      0.028,
+      1.0
+     ]
+    },
+    {
+     "name": "RoofRidge",
+     "baseColorFactor": [
+      0.205,
+      0.036,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Banner",
+     "baseColorFactor": [
+      0.578,
+      0.041,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "Window",
+     "baseColorFactor": [
+      1.0,
+      0.694,
+      0.254,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.468,
+      0.065
+     ],
+     "emissiveStrength": 1.399999976158142
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Octagonal watch tower, ~7.4 m with roof. Lit slit ('Window') faces +Z."
+  },
+  {
+   "file": "gate.glb",
+   "bytes": 28244,
+   "triangles": 384,
+   "size_m": {
+    "x": 6.3,
+    "y": 5.14,
+    "z": 2.1
+   },
+   "bbox_min": [
+    -3.15,
+    0.0,
+    -1.05
+   ],
+   "bbox_max": [
+    3.15,
+    5.14,
+    1.05
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Fire",
+     "parent": "Gate",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "GateMesh",
+     "parent": "Gate",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Gate",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Fire",
+     "baseColorFactor": [
+      1.0,
+      0.254,
+      0.023,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.175,
+      0.009
+     ],
+     "emissiveStrength": 3
+    },
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.328,
+      0.287,
+      0.227,
+      1.0
+     ]
+    },
+    {
+     "name": "StoneLight",
+     "baseColorFactor": [
+      0.423,
+      0.376,
+      0.305,
+      1.0
+     ]
+    },
+    {
+     "name": "Iron",
+     "baseColorFactor": [
+      0.047,
+      0.053,
+      0.067,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.392,
+      0.067,
+      0.028,
+      1.0
+     ]
+    },
+    {
+     "name": "RoofRidge",
+     "baseColorFactor": [
+      0.205,
+      0.036,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "WoodLight",
+     "baseColorFactor": [
+      0.392,
+      0.195,
+      0.065,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Gateway, 3.2 m opening along X, passage along Z. Material 'Fire' = four torches."
+  },
+  {
+   "file": "stall.glb",
+   "bytes": 38712,
+   "triangles": 540,
+   "size_m": {
+    "x": 2.7,
+    "y": 2.56,
+    "z": 1.77
+   },
+   "bbox_min": [
+    -1.35,
+    0.0,
+    -0.7
+   ],
+   "bbox_max": [
+    1.35,
+    2.56,
+    1.07
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "StallMesh",
+     "parent": "Stall",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Stall",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "WoodLight",
+     "baseColorFactor": [
+      0.392,
+      0.195,
+      0.065,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Apples",
+     "baseColorFactor": [
+      0.552,
+      0.042,
+      0.023,
+      1.0
+     ]
+    },
+    {
+     "name": "Lemons",
+     "baseColorFactor": [
+      0.807,
+      0.539,
+      0.042,
+      1.0
+     ]
+    },
+    {
+     "name": "Cloth",
+     "baseColorFactor": [
+      0.028,
+      0.212,
+      0.254,
+      1.0
+     ]
+    },
+    {
+     "name": "Pots",
+     "baseColorFactor": [
+      0.479,
+      0.141,
+      0.048,
+      1.0
+     ]
+    },
+    {
+     "name": "Awning",
+     "baseColorFactor": [
+      0.578,
+      0.041,
+      0.024,
+      1.0
+     ]
+    },
+    {
+     "name": "AwningStripe",
+     "baseColorFactor": [
+      0.863,
+      0.768,
+      0.578,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Market stall, customer side +Z. Recolour 'Awning' / 'AwningStripe' per variant."
+  },
+  {
+   "file": "signpost.glb",
+   "bytes": 10668,
+   "triangles": 98,
+   "size_m": {
+    "x": 2.589,
+    "y": 3.05,
+    "z": 1.414
+   },
+   "bbox_min": [
+    -1.292,
+    0.0,
+    -1.068
+   ],
+   "bbox_max": [
+    1.297,
+    3.05,
+    0.346
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "SignpostMesh",
+     "parent": "Signpost",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Signpost",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "WoodLight",
+     "baseColorFactor": [
+      0.479,
+      0.254,
+      0.084,
+      1.0
+     ]
+    },
+    {
+     "name": "TipForge",
+     "baseColorFactor": [
+      1.0,
+      0.195,
+      0.023,
+      1.0
+     ],
+     "emissiveFactor": [
+      0.6,
+      0.086,
+      0.003
+     ]
+    },
+    {
+     "name": "TipStone",
+     "baseColorFactor": [
+      0.361,
+      0.107,
+      1.0,
+      1.0
+     ],
+     "emissiveFactor": [
+      0.203,
+      0.036,
+      0.8
+     ]
+    },
+    {
+     "name": "TipMarket",
+     "baseColorFactor": [
+      0.807,
+      0.539,
+      0.042,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Crossroads post; arrow tips 'TipForge', 'TipStone', 'TipMarket'."
+  },
+  {
+   "file": "smithy.glb",
+   "bytes": 38308,
+   "triangles": 548,
+   "size_m": {
+    "x": 7.5,
+    "y": 7.57,
+    "z": 4.85
+   },
+   "bbox_min": [
+    -3.75,
+    0.0,
+    -3.15
+   ],
+   "bbox_max": [
+    3.75,
+    7.57,
+    1.7
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Lamp",
+     "parent": "Smithy",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "LampFrame",
+     "parent": "Smithy",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "SmithyMesh",
+     "parent": "Smithy",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Smithy",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Lamp",
+     "baseColorFactor": [
+      1.0,
+      0.694,
+      0.254,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.361,
+      0.042
+     ],
+     "emissiveStrength": 2
+    },
+    {
+     "name": "Iron",
+     "baseColorFactor": [
+      0.047,
+      0.053,
+      0.067,
+      1.0
+     ]
+    },
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.328,
+      0.287,
+      0.227,
+      1.0
+     ]
+    },
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Brick",
+     "baseColorFactor": [
+      0.323,
+      0.068,
+      0.037,
+      1.0
+     ]
+    },
+    {
+     "name": "Soot",
+     "baseColorFactor": [
+      0.023,
+      0.016,
+      0.014,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.112,
+      0.047,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.392,
+      0.067,
+      0.028,
+      1.0
+     ]
+    },
+    {
+     "name": "RoofRidge",
+     "baseColorFactor": [
+      0.205,
+      0.036,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "WoodLight",
+     "baseColorFactor": [
+      0.392,
+      0.195,
+      0.065,
+      1.0
+     ]
+    },
+    {
+     "name": "Emblem",
+     "baseColorFactor": [
+      0.807,
+      0.546,
+      0.102,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Backdrop for forge.glb: same origin and yaw. Back wall, 7.6 m chimney stack, lean-to roof, 'Lamp' x2."
+  },
+  {
+   "file": "house2.glb",
+   "bytes": 26216,
+   "triangles": 364,
+   "size_m": {
+    "x": 6.3,
+    "y": 6.7,
+    "z": 5.3
+   },
+   "bbox_min": [
+    -3.15,
+    0.0,
+    -2.55
+   ],
+   "bbox_max": [
+    3.15,
+    6.7,
+    2.75
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "House2Mesh",
+     "parent": "House2",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Window",
+     "parent": "House2",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "House2",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Stone",
+     "baseColorFactor": [
+      0.328,
+      0.287,
+      0.227,
+      1.0
+     ]
+    },
+    {
+     "name": "StoneDark",
+     "baseColorFactor": [
+      0.235,
+      0.202,
+      0.162,
+      1.0
+     ]
+    },
+    {
+     "name": "Timber",
+     "baseColorFactor": [
+      0.078,
+      0.033,
+      0.014,
+      1.0
+     ]
+    },
+    {
+     "name": "Plaster",
+     "baseColorFactor": [
+      0.863,
+      0.776,
+      0.604,
+      1.0
+     ]
+    },
+    {
+     "name": "Door",
+     "baseColorFactor": [
+      0.156,
+      0.06,
+      0.019,
+      1.0
+     ]
+    },
+    {
+     "name": "Shutter",
+     "baseColorFactor": [
+      0.028,
+      0.153,
+      0.144,
+      1.0
+     ]
+    },
+    {
+     "name": "Roof",
+     "baseColorFactor": [
+      0.462,
+      0.095,
+      0.042,
+      1.0
+     ]
+    },
+    {
+     "name": "RoofRidge",
+     "baseColorFactor": [
+      0.205,
+      0.036,
+      0.018,
+      1.0
+     ]
+    },
+    {
+     "name": "Window",
+     "baseColorFactor": [
+      1.0,
+      0.694,
+      0.254,
+      1.0
+     ],
+     "emissiveFactor": [
+      1.0,
+      0.571,
+      0.133
+     ],
+     "emissiveStrength": 1.2000000476837158
+    }
+   ],
+   "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+   ],
+   "notes": "Two-storey house with a projecting upper bay on the +Z side; 'Window' is emissive."
+  },
+  {
+   "file": "cypress.glb",
+   "bytes": 10420,
+   "triangles": 124,
+   "size_m": {
+    "x": 1.571,
+    "y": 6.0,
+    "z": 1.599
+   },
+   "bbox_min": [
+    -0.739,
+    0.0,
+    -0.799
+   ],
+   "bbox_max": [
+    0.833,
+    6.0,
+    0.799
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "Canopy",
+     "parent": "Cypress",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Trunk",
+     "parent": "Cypress",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Cypress",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Leaves",
+     "baseColorFactor": [
+      0.028,
+      0.102,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "LeavesLight",
+     "baseColorFactor": [
+      0.05,
+      0.156,
+      0.058,
+      1.0
+     ]
+    },
+    {
+     "name": "Bark",
+     "baseColorFactor": [
+      0.102,
+      0.05,
+      0.021,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Tall narrow tree (~6 m)."
+  },
+  {
+   "file": "rock.glb",
+   "bytes": 4664,
+   "triangles": 28,
+   "size_m": {
+    "x": 1.205,
+    "y": 0.58,
+    "z": 0.836
+   },
+   "bbox_min": [
+    -0.585,
+    0.0,
+    -0.45
+   ],
+   "bbox_max": [
+    0.62,
+    0.58,
+    0.386
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "RockMesh",
+     "parent": "Rock",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Rock",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Rock",
+     "baseColorFactor": [
+      0.275,
+      0.242,
+      0.202,
+      1.0
+     ]
+    },
+    {
+     "name": "RockDark",
+     "baseColorFactor": [
+      0.159,
+      0.136,
+      0.112,
+      1.0
+     ]
+    },
+    {
+     "name": "Moss",
+     "baseColorFactor": [
+      0.114,
+      0.195,
+      0.045,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Boulder ~1.1 m, instanced."
+  },
+  {
+   "file": "tuft.glb",
+   "bytes": 4364,
+   "triangles": 32,
+   "size_m": {
+    "x": 0.494,
+    "y": 0.422,
+    "z": 0.349
+   },
+   "bbox_min": [
+    -0.242,
+    0.0,
+    -0.199
+   ],
+   "bbox_max": [
+    0.252,
+    0.422,
+    0.15
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "TuftMesh",
+     "parent": "Tuft",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Tuft",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Grass",
+     "baseColorFactor": [
+      0.159,
+      0.275,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "GrassLight",
+     "baseColorFactor": [
+      0.292,
+      0.392,
+      0.068,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Grass tuft ~0.4 m, instanced."
+  },
+  {
+   "file": "flowers.glb",
+   "bytes": 8656,
+   "triangles": 100,
+   "size_m": {
+    "x": 0.44,
+    "y": 0.51,
+    "z": 0.5
+   },
+   "bbox_min": [
+    -0.197,
+    0.0,
+    -0.235
+   ],
+   "bbox_max": [
+    0.243,
+    0.51,
+    0.265
+   ],
+   "up": "+Y",
+   "forward": "+Z",
+   "origin": "base centre (y=0 is the ground)",
+   "nodes": [
+    {
+     "name": "FlowersMesh",
+     "parent": "Flowers",
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": true
+    },
+    {
+     "name": "Flowers",
+     "parent": null,
+     "translation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "mesh": false
+    }
+   ],
+   "materials": [
+    {
+     "name": "Grass",
+     "baseColorFactor": [
+      0.159,
+      0.275,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "Petal",
+     "baseColorFactor": [
+      0.888,
+      0.815,
+      0.687,
+      1.0
+     ]
+    },
+    {
+     "name": "PetalYellow",
+     "baseColorFactor": [
+      0.839,
+      0.539,
+      0.045,
+      1.0
+     ]
+    },
+    {
+     "name": "PetalRed",
+     "baseColorFactor": [
+      0.694,
+      0.08,
+      0.144,
+      1.0
+     ]
+    }
+   ],
+   "extensionsUsed": [],
+   "notes": "Grass tuft with three flower heads, instanced."
   }
  ]
 }
