@@ -1112,3 +1112,21 @@ export class World {
     }
   }
 }
+
+/** Length of the fly-in over the village on first entry, in seconds. */
+export const INTRO_SECONDS = 3.2;
+const _ia = new THREE.Vector3();
+const _ib = new THREE.Vector3();
+/**
+ * Camera pose for the opening fly-in, k from 0 to 1: starts high over the metin clearing looking at the smithy,
+ * sweeps round to the south and comes down behind the spawn point, where the normal follow camera takes over.
+ */
+export function introPose(k: number, pos: THREE.Vector3, look: THREE.Vector3): void {
+  const e = k * k * (3 - 2 * k);
+  const a = (1 - e) * 1.9 + e * 0.02; // orbit angle around the square, 0 = south
+  const r = 30 - e * 12.5;
+  pos.set(Math.sin(a) * r, 26 - e * 15, Math.cos(a) * r + e * 5.2);
+  _ia.set(4, 1.5, -6);
+  _ib.set(0.6, 1, 5.2);
+  look.copy(_ia).lerp(_ib, e);
+}

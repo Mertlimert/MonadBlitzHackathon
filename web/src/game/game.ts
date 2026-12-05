@@ -7,7 +7,7 @@ import { box, hashAddr } from './assets';
 import { Character, PLAYER_LOOK, SMITH_LOOK, lookFromHash } from './character';
 import { Fx } from './fx';
 import { SwordView, tierColor } from './sword';
-import { MetinStone, World } from './world';
+import { INTRO_SECONDS, MetinStone, World, introPose } from './world';
 
 const SPEED = 4.6;
 const TALK_RANGE = 3.3;
@@ -97,6 +97,8 @@ export class Game {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private viewShift = 0;
+  /** fly-in over the village on entry; skipped with ?gm=1 or by any touch or key */
+  private intro = new URLSearchParams(location.search).get('gm') === '1' ? 0 : INTRO_SECONDS;
   private W = 1;
   private H = 1;
   private refreshTimer = 0;
@@ -203,6 +205,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
+      this.intro = 0;
       if (k === ' ' || k === 'spacebar') {
         e.preventDefault();
         if (e.repeat) return;
@@ -220,6 +223,7 @@ export class Game {
     // tap on another player
     let down: { x: number; y: number; t: number } | null = null;
     window.addEventListener('pointerdown', (e) => {
+      this.intro = 0;
       const el = e.target as HTMLElement;
       down = el.closest?.('.ui-block') ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
     });
@@ -529,6 +533,12 @@ export class Game {
   // ---- camera --------------------------------------------------------------------
 
   private computeCamera(k: number): void {
+    if (this.intro > 0) {
+      introPose(1 - this.intro / INTRO_SECONDS, this.camPos, this.camLook);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
     const portrait = this.W < this.H;
     const p = this.player.root.position;
     const look = this.tmp;
@@ -641,6 +651,7 @@ export class Game {
       void this.refreshPlayers();
     }
 
+    this.intro = Math.max(0, this.intro - dt);
     this.computeCamera(1 - Math.exp(-dt * 6));
     this.renderer.render(this.scene, this.camera);
   }
