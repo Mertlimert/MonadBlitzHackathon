@@ -3,6 +3,7 @@ import { RULES } from '../chain/types';
 import { tierColor } from '../game/sword';
 import { fsSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { icon, type IconName } from './icons';
+import { applySkin } from './skin';
 
 // ---------------------------------------------------------------------------
 // small helpers
@@ -187,6 +188,7 @@ export class UI {
     private chain: Chain,
     private mock: boolean,
   ) {
+    applySkin();
     this.root = document.getElementById('ui')!;
     this.joyZone = h('div', { class: 'joy-zone' }, h('div', { class: 'joy-hint' }, h('i'), h('i'), h('i'), h('i')));
     this.root.append(this.joyZone);
@@ -234,11 +236,12 @@ export class UI {
     this.hudCevher = h('b', { class: 'hud-cevher' }, '0');
     const hud = h(
       'div',
-      { class: 'hud plate hidden', id: 'hud' },
+      { class: 'hud hidden', id: 'hud' },
+      // portrait medallion overlapping a riveted status plate
       h('div', { class: 'hud-crest' }, icon('sword', 'crest-ico'), this.hudLevel),
       h(
         'div',
-        { class: 'hud-info' },
+        { class: 'hud-info plate' },
         h('div', { class: 'hud-row' }, this.hudName, this.mock ? h('span', { class: 'badge' }, 'DEMO') : null),
         this.hudPips,
         h('div', { class: 'hud-row hud-purse' }, icon('gem', 'gem-ico'), this.hudCevher, h('span', { class: 'muted' }, 'cevher')),
@@ -377,11 +380,8 @@ export class UI {
         { class: 'name-card' },
         this.brand(),
         h('p', { class: 'name-sub' }, 'Eski MMO’larda GM’e güvenmek zorundaydın. Burada kurallar Monad’daki kontratta: oranlar sabit, zar zincirde.'),
-        h('label', { class: 'name-label' }, 'Karakterinin adı'),
-        input,
-        go,
-        err,
-        this.fsButton('btn-ghost fs-wide', true),
+        // the form sits in the same ornamented frame as the game's windows
+        h('div', { class: 'name-form' }, h('label', { class: 'name-label' }, 'Karakterinin adı'), input, go, err, this.fsButton('btn-ghost fs-wide', true)),
         h('div', { class: 'fine' }, 'Cüzdan kurmana gerek yok — tarayıcında geçici bir anahtar oluşturulur.'),
       );
       const wrap = h('div', { class: 'name-screen screen' }, card);
@@ -431,7 +431,8 @@ export class UI {
     this.closeModal();
     const close = h('button', { class: 'modal-x', 'aria-label': 'Kapat' }, icon('close'));
     close.onclick = () => this.closeModal();
-    const panel = h('div', { class: `panel ${cls}` }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, title), close), body);
+    // ornamented frame (9-slice border) > title plaque riding the top rail + scrolling content
+    const panel = h('div', { class: `panel ${cls}` }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, title), close), h('div', { class: 'panel-scroll' }, body));
     const wrap = h('div', { class: `modal ${cls}-wrap` }, panel);
     if (dismissable)
       wrap.addEventListener('pointerdown', (e) => {
@@ -566,7 +567,14 @@ export class UI {
         void (panel as HTMLElement | null)?.offsetWidth;
         const burned = !last.success && last.to === 0 && last.from >= RULES.burnFromLevel;
         panel?.classList.add(last.success ? 'glow-ok' : burned ? 'shake' : 'nudge');
-        resultBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        // scroll vertically only: the roll rail overhangs sideways, scrollIntoView would pan the panel
+        const sc = resultBox.closest('.panel-scroll');
+        if (sc) {
+          const d = resultBox.getBoundingClientRect();
+          const v = sc.getBoundingClientRect();
+          const dy = d.bottom > v.bottom ? Math.min(d.bottom - v.bottom + 8, d.top - v.top - 8) : d.top < v.top ? d.top - v.top - 8 : 0;
+          if (dy) sc.scrollBy({ top: dy, behavior: 'smooth' });
+        }
       }
     };
 
@@ -804,7 +812,7 @@ export class UI {
       { class: 'gm' },
       h(
         'div',
-        { class: 'gm-panel' },
+        { class: 'gm-panel framed-blood' },
         h('div', { class: 'gm-title' }, 'Oyun Yöneticisi'),
         h('div', { class: 'gm-sub' }, 'GM yetkilerinle hile yapmayı dene. Her buton zincire gerçek bir işlem gönderir.'),
         h('div', { class: 'gm-btns' }, mk('Kendime +9 ver', 'eşya basma yetkisi', 'grant'), mk('Başarı oranını %1 yap', 'oran tablosunu değiştir', 'odds'), mk('Kılıcı kopyala', 'eşya çoğaltma', 'dupe')),
