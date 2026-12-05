@@ -68,6 +68,8 @@ const STATE_WINDOW = 300n; // /api/state returns the logs of the last 300 blocks
 const STATE_POLL_MS = 1500;
 const FALLBACK_POLL_MS = 3000; // slower when we have to read the RPC directly
 const STALE_PLAYERS_MS = 6000;
+/** receipt / block polling against the RPC from the phone (keep it near one block, not faster) */
+const RPC_POLL_MS = 400;
 const MAX_FEE = parseGwei('200');
 const MAX_PRIORITY_FEE = parseGwei('2');
 /** Below this the wallet asks /api/fund for a refill (the endpoint itself refills under 0.06). */
@@ -413,7 +415,8 @@ export class RealChain implements Chain {
       if (low) void this.requestFund();
       throw new Error(low ? 'Cüzdanda gas kalmadı, yeniden fonlanıyor… birazdan tekrar dene.' : errText(e));
     }
-    const receipt = await this.client.waitForTransactionReceipt({ hash, pollingInterval: 250, timeout: 30_000 });
+    // A hall of phones shares one Wi-Fi IP against a rate-limited public RPC: poll about once per block.
+    const receipt = await this.client.waitForTransactionReceipt({ hash, pollingInterval: RPC_POLL_MS, timeout: 30_000 });
     this.noteHead(receipt.blockNumber);
     if (receipt.blockNumber > this.lastTxBlock) this.lastTxBlock = receipt.blockNumber;
     const used = Number(receipt.gasUsed);
@@ -452,7 +455,7 @@ export class RealChain implements Chain {
       const head = await this.client.getBlockNumber({ cacheTime: 0 });
       this.noteHead(head);
       if (head >= target) return;
-      await sleep(Math.min(250, Math.max(80, this.blockMs / 3)));
+      await sleep(Math.min(RPC_POLL_MS, Math.max(200, this.blockMs * 0.9)));
     }
     throw new Error('Zincir ilerlemiyor (blok gelmedi)');
   }

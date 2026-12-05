@@ -10,8 +10,19 @@ const MIN_BALANCE = parseEther(process.env.FUND_MIN_BALANCE || '0.06');
 const ROOM_KEY = process.env.ROOM_KEY || '';
 const PER_ADDRESS_LIMIT = Number(process.env.FUND_LIMIT || 6);
 
-// Sunucusuz ortamda kalıcı değil; yalnızca aynı örnek içinde kaba bir fren.
+// Tek süreçte (server.mjs) kalıcı; sunucusuz ortamda yalnızca aynı örnek içinde kaba bir fren.
 const counts = new Map();
+// Yakın zamanda fonlanan adresler: işlem daha bloğa girmeden gelen ikinci istek çift ödeme yapmasın.
+const recent = new Map();
+const RECENT_MS = 20_000;
+// Kasa işlemleri sırayla gönderilir; nonce yerelde sayılır (aynı anda gelen istekler çakışmasın).
+let queue = Promise.resolve();
+let nextNonce = null;
+function serial(fn) {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
 
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -43,8 +54,11 @@ export default async function handler(req, res) {
   if (!address || !isAddress(address, { strict: false })) return json(res, 400, { error: 'adres geçersiz' });
   if (ROOM_KEY && body?.k !== ROOM_KEY) return json(res, 403, { error: 'oda anahtarı yanlış' });
 
-  const used = counts.get(address.toLowerCase()) || 0;
+  const who = address.toLowerCase();
+  const used = counts.get(who) || 0;
   if (used >= PER_ADDRESS_LIMIT) return json(res, 429, { error: 'bu cüzdan için sınır doldu' });
+  const last = recent.get(who);
+  if (last && Date.now() - last < RECENT_MS) return json(res, 200, { ok: true, funded: false, pending: true });
 
   try {
     const pub = publicClient();
@@ -59,27 +73,35 @@ export default async function handler(req, res) {
     });
     const gasPrice = await pub.getGasPrice();
 
-    let lastError;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        const nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'latest' });
-        const hash = await wallet.sendTransaction({
-          to: address,
-          value: AMOUNT,
-          gas: 21000n,
-          nonce,
-          maxFeePerGas: gasPrice * 2n,
-          maxPriorityFeePerGas: 2_000_000_000n,
-        });
-        counts.set(address.toLowerCase(), used + 1);
-        return json(res, 200, { ok: true, funded: true, tx: hash, amount: AMOUNT });
-      } catch (e) {
-        lastError = e;
-        // Aynı anda gelen iki istek aynı nonce'u kapmış olabilir: kısa bekle, yeniden dene.
-        await new Promise((r) => setTimeout(r, 350 + Math.random() * 400));
+    const result = await serial(async () => {
+      if (recent.has(who) && Date.now() - recent.get(who) < RECENT_MS) return { ok: true, funded: false, pending: true };
+      let lastError;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const chainNonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
+          const nonce = nextNonce !== null && nextNonce > chainNonce ? nextNonce : chainNonce;
+          const hash = await wallet.sendTransaction({
+            to: address,
+            value: AMOUNT,
+            gas: 21000n,
+            nonce,
+            maxFeePerGas: gasPrice * 2n,
+            maxPriorityFeePerGas: 2_000_000_000n,
+          });
+          nextNonce = nonce + 1;
+          counts.set(who, used + 1);
+          recent.set(who, Date.now());
+          return { ok: true, funded: true, tx: hash, amount: AMOUNT };
+        } catch (e) {
+          lastError = e;
+          nextNonce = null; // zincirden yeniden oku
+          await new Promise((r) => setTimeout(r, 350 + Math.random() * 400));
+        }
       }
-    }
-    return json(res, 502, { error: String(lastError?.shortMessage || lastError?.message || lastError) });
+      return { error: String(lastError?.shortMessage || lastError?.message || lastError) };
+    });
+    if (recent.size > 5000) for (const [k, t] of recent) if (Date.now() - t > RECENT_MS) recent.delete(k);
+    return json(res, result.error ? 502 : 200, result);
   } catch (e) {
     return json(res, 502, { error: String(e?.shortMessage || e?.message || e) });
   }

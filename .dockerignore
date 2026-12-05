@@ -1,0 +1,14 @@
+# yalnızca web/ ve kontrat yükleme kaydı gerekiyor
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!web/.env.example
+.git
+.vercel
+.claude
+assets
+contracts/*
+!contracts/deployments
+contracts/deployments/localhost.json
+*.log

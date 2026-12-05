@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { create as createJoystick } from 'nipplejs';
 import type { Chain, GameEvent, PlayerView, UpgradeResult } from '../chain/types';
 import { RULES } from '../chain/types';
+import { isMock } from '../chain';
+import { LiveNet } from '../net/live';
 import type { UI } from '../ui/ui';
 import { box, hashAddr } from './assets';
 import { Character, PLAYER_LOOK, SMITH_LOOK, lookFromHash } from './character';
@@ -23,6 +25,12 @@ interface Other {
   label: THREE.Sprite;
   labelKey: string;
   nextFlourish: number;
+  /** home spot derived from the address: where the player stands while not connected live */
+  spot: { x: number; z: number; yaw: number };
+  collider: { x: number; z: number; r: number };
+  /** last swing counter seen on the live feed */
+  hits: number;
+  isLive: boolean;
 }
 
 function hexToRgb(hex: number): [number, number, number] {
@@ -85,6 +93,10 @@ export class Game {
   private smith: Character;
   private anvilSword = new SwordView();
   private others = new Map<string, Other>();
+  /** live positions of the other players (null in mock mode) */
+  private live: LiveNet | null = null;
+  /** our own swing counter, broadcast so others see us hitting the stone */
+  private myHits = 0;
 
   private me: PlayerView;
   private input = new THREE.Vector2();
@@ -187,6 +199,17 @@ export class Game {
 
     this.chain.onEvent((e) => this.onChainEvent(e));
     void this.refreshPlayers();
+
+    // live movement of the other players (cosmetic; the game works without it)
+    const swing = this.player.attack.bind(this.player);
+    this.player.attack = () => {
+      this.myHits = (this.myHits + 1) & 255;
+      swing();
+    };
+    if (!isMock) {
+      this.live = new LiveNet(this.chain.me());
+      this.live.start();
+    }
 
     this.computeCamera(1);
     this.renderer.setAnimationLoop(() => this.frame());
@@ -520,7 +543,10 @@ export class Game {
     }
     const mine = this.chain.me().toLowerCase();
     list = list.filter((p) => p.addr.toLowerCase() !== mine);
-    list.sort((a, b) => b.level - a.level || b.wins - a.wins);
+    const liveNow = this.live?.fresh();
+    const isLive = (p: PlayerView) => (liveNow?.has(p.addr.toLowerCase()) ? 1 : 0);
+    // players who are here right now come first, then the strongest swords
+    list.sort((a, b) => isLive(b) - isLive(a) || b.level - a.level || b.wins - a.wins);
     list = list.slice(0, MAX_OTHERS);
     const seen = new Set<string>();
     for (const p of list) {
@@ -538,8 +564,9 @@ export class Game {
         label.position.set(0, 2.3, 0);
         char.root.add(label);
         this.scene.add(char.root);
-        this.world.colliders.push({ x: spot.x, z: spot.z, r: 0.4 });
-        o = { view: p, char, sword, label, labelKey: '', nextFlourish: 3 + Math.random() * 9 };
+        const collider = { x: spot.x, z: spot.z, r: 0.4 };
+        this.world.colliders.push(collider);
+        o = { view: p, char, sword, label, labelKey: '', nextFlourish: 3 + Math.random() * 9, spot, collider, hits: -1, isLive: false };
         this.others.set(key, o);
       }
       o.view = p;
@@ -553,9 +580,61 @@ export class Game {
     for (const [key, o] of this.others) {
       if (!seen.has(key)) {
         this.scene.remove(o.char.root);
+        const ci = this.world.colliders.indexOf(o.collider);
+        if (ci >= 0) this.world.colliders.splice(ci, 1);
         this.others.delete(key);
       }
     }
+  }
+
+  // ---- live movement of the others --------------------------------------------------
+
+  /**
+   * Players connected live walk to their reported position (smoothed between ~10 Hz updates,
+   * walk cycle while moving, a swing whenever their swing counter changes). Everyone else
+   * stands at the spot derived from their address and does the occasional idle flourish.
+   */
+  private moveOther(o: Other, s: { x: number; z: number; r: number; moving: boolean; hits: number } | undefined, dt: number): void {
+    const pos = o.char.root.position;
+    const wasLive = o.isLive;
+    o.isLive = !!s;
+    const tx = s ? s.x : o.spot.x;
+    const tz = s ? s.z : o.spot.z;
+    const dx = tx - pos.x;
+    const dz = tz - pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (s && !wasLive && dist > 6) {
+      pos.set(tx, 0, tz); // just joined far away: appear there instead of sprinting across the square
+    } else if (dist > 0.001) {
+      // exponential follow, but never slower than walking speed so long gaps are closed at a walk
+      const step = Math.max(dist * (1 - Math.exp(-dt * 9)), Math.min(dist, SPEED * 0.9 * dt));
+      pos.x += (dx / dist) * Math.min(step, dist);
+      pos.z += (dz / dist) * Math.min(step, dist);
+    }
+    let wantYaw = s ? s.r : o.spot.yaw;
+    if (!s && dist > 0.3) wantYaw = Math.atan2(dx, dz); // walking home
+    let dy = wantYaw - o.char.root.rotation.y;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    o.char.root.rotation.y += dy * Math.min(1, dt * 12);
+    o.char.moving = (s?.moving ?? false) || dist > 0.25;
+    o.collider.x = pos.x;
+    o.collider.z = pos.z;
+    o.collider.r = s ? 0 : 0.4; // live players do not shove us around
+
+    if (s) {
+      if (o.hits >= 0 && s.hits !== o.hits) o.char.attack();
+      o.hits = s.hits;
+    } else {
+      o.hits = -1;
+      o.nextFlourish -= dt;
+      if (o.nextFlourish < 0) {
+        o.nextFlourish = 6 + Math.random() * 12;
+        o.char.attack();
+      }
+    }
+    if (s && !wasLive) this.refreshTimer = Math.min(this.refreshTimer, 0.2); // a new face: pull the chain list soon
+    o.char.update(dt);
+    o.sword.update(dt);
   }
 
   // ---- camera --------------------------------------------------------------------
@@ -645,15 +724,9 @@ export class Game {
     } else {
       this.smith.root.rotation.y += (this.world.smithYaw - this.smith.root.rotation.y) * Math.min(1, dt * 6);
     }
-    for (const o of this.others.values()) {
-      o.nextFlourish -= dt;
-      if (o.nextFlourish < 0) {
-        o.nextFlourish = 6 + Math.random() * 12;
-        o.char.attack();
-      }
-      o.char.update(dt);
-      o.sword.update(dt);
-    }
+    const liveStates = this.live?.fresh(now);
+    for (const [key, o] of this.others) this.moveOther(o, liveStates?.get(key), dt);
+    this.live?.update(p.x, p.z, this.player.root.rotation.y, moving, this.myHits);
     if (this.anvilSword.group.visible) {
       this.anvilSword.heat += (this.heatTarget - this.anvilSword.heat) * Math.min(1, dt * 5);
       this.anvilSword.update(dt);
