@@ -633,26 +633,41 @@ export class UI {
         outgoing ? h('div', { class: 'offer-out' }, h('span', { class: 'muted small' }, `Açık teklifin: kılıçlar${myExtra ? ` + ${myExtra} cevher` : ''}`), cancel) : null,
       );
     };
+    // header (sword, record, duel odds): redrawn from fresh chain data after every action
+    const top = h('div', { class: 'card-top' });
+    const odds = h('div', { class: 'duel-odds' });
+    const weights = () => {
+      const myW = ((mine?.level ?? 0) + 1) ** 2;
+      const opW = (them.level + 1) ** 2;
+      return { myW, opW, need: Math.floor((myW * 10000) / (myW + opW)), winPct: Math.round((myW * 100) / (myW + opW)) };
+    };
+    const stat = (k: string, v: string) => h('div', { class: 'stat' }, h('span', null, k), h('b', null, v));
+    const renderTop = () => {
+      kids(top, swordSlot(them.level, 'big'), h('div', { class: 'stats' }, stat('Galibiyet', String(them.wins)), stat('Mağlubiyet', String(them.losses)), stat('Yaktığı', String(them.burns)), stat('En iyi', `+${them.best}`), stat('Cevher', String(them.cevher))));
+      const { winPct } = weights();
+      const fill = h('i');
+      fill.style.width = `${winPct}%`;
+      kids(odds, h('div', { class: 'duel-odds-top' }, h('span', null, 'Düelloda şansın'), h('b', null, `%${winPct}`)), h('div', { class: 'duel-meter' }, fill));
+    };
+
     const reloadOffers = async () => {
       try {
         const [t, m] = await Promise.all([this.chain.getPlayer(p.addr), this.chain.getPlayer(this.chain.me())]);
         if (t) them = t;
         if (m) mine = m;
+        renderTop();
         renderOffers();
       } catch (e) {
         console.warn(e);
       }
     };
+    renderTop();
     renderOffers();
     void reloadOffers();
 
-    const myW = ((me?.level ?? 0) + 1) ** 2;
-    const opW = (p.level + 1) ** 2;
-    const need = Math.floor((myW * 10000) / (myW + opW));
-    const winPct = Math.round((myW * 100) / (myW + opW));
-
     duel.onclick = async () => {
       setBusy(true);
+      const { myW, opW, need } = weights();
       const bar = new RollBar(need, 'kazanırsın');
       bar.spin();
       kids(out, h('div', { class: 'muted center' }, 'Kılıçlar çekildi… zar zincirde atılıyor.'), bar.el);
@@ -668,6 +683,7 @@ export class UI {
           this.txLink(r.tx),
         );
         afterAction();
+        void reloadOffers();
       } catch (e) {
         kids(out, h('div', { class: 'form-error' }, errText(e)));
       }
@@ -675,7 +691,7 @@ export class UI {
     };
 
     trade.onclick = () => {
-      let n = Math.min(1, me?.cevher ?? 0);
+      let n = Math.min(1, mine?.cevher ?? 0);
       const val = h('b', null, String(n));
       const minus = h('button', { class: 'step', 'aria-label': 'Azalt' }, '−');
       const plus = h('button', { class: 'step', 'aria-label': 'Arttır' }, '+');
@@ -686,14 +702,14 @@ export class UI {
         upd();
       };
       plus.onclick = () => {
-        n = Math.min(me?.cevher ?? 0, n + 1);
+        n = Math.min(mine?.cevher ?? 0, n + 1);
         upd();
       };
       send.onclick = async () => {
         send.disabled = true;
         try {
           await this.chain.offerTrade(p.addr, n);
-          kids(out, h('div', { class: 'ok-text' }, `Teklif zincirde: ${n} cevher + kılıcın (+${me?.level ?? 0}) ⇄ onun kılıcı (+${p.level}). Kabul ederse takas tek işlemde olur — dolandırmak imkânsız.`));
+          kids(out, h('div', { class: 'ok-text' }, `Teklif zincirde: ${n} cevher + kılıcın (+${mine?.level ?? 0}) ⇄ onun kılıcı (+${them.level}). Kabul ederse takas tek işlemde olur — dolandırmak imkânsız.`));
           this.toast('Takas teklifi gönderildi', 'good');
           afterAction();
           void reloadOffers();
@@ -730,14 +746,10 @@ export class UI {
       setBusy(false);
     };
 
-    const stat = (k: string, v: string) => h('div', { class: 'stat' }, h('span', null, k), h('b', null, v));
-    const odds = h('div', { class: 'duel-odds' }, h('div', { class: 'duel-odds-top' }, h('span', null, 'Düelloda şansın'), h('b', null, `%${winPct}`)), h('div', { class: 'duel-meter' }, h('i')));
-    (odds.querySelector('.duel-meter i') as HTMLElement).style.width = `${winPct}%`;
-
     const body = h(
       'div',
       { class: 'card-body' },
-      h('div', { class: 'card-top' }, swordSlot(p.level, 'big'), h('div', { class: 'stats' }, stat('Galibiyet', String(p.wins)), stat('Mağlubiyet', String(p.losses)), stat('Yaktığı', String(p.burns)), stat('En iyi', `+${p.best}`), stat('Cevher', String(p.cevher)))),
+      top,
       odds,
       offers,
       h('div', { class: 'card-actions' }, duel, trade),
